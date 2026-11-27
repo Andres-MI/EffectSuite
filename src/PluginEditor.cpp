@@ -2002,8 +2002,17 @@ void EffectSuiteEditor::paint (juce::Graphics& g)
 
     g.setColour (textColour);
     g.setFont (juce::FontOptions (27.0f * scale, juce::Font::bold));
-    g.drawText ("EffectSuite", topBar.withTrimmedLeft (juce::roundToInt (16 * scale)).withWidth (juce::roundToInt (170 * scale)),
+    const auto titleArea = topBar.withTrimmedLeft (juce::roundToInt (16 * scale)).withWidth (juce::roundToInt (170 * scale));
+    g.drawText ("EffectSuite", titleArea.withTrimmedBottom (juce::roundToInt (14 * scale)).translated (0, juce::roundToInt (4 * scale)),
                 juce::Justification::centredLeft);
+
+   #if defined (EFFECTSUITE_VERSION_STRING) && defined (EFFECTSUITE_BUILD_ID_STRING)
+    // Versión y compilación, para saber qué se tiene instalado
+    g.setColour (dimTextColour);
+    g.setFont (juce::FontOptions (juce::jmax (9.0f, 11.0f * scale)));
+    g.drawText ("v" EFFECTSUITE_VERSION_STRING " (" EFFECTSUITE_BUILD_ID_STRING ")", titleArea.withTrimmedTop (titleArea.getHeight() - juce::roundToInt (24 * scale)),
+                juce::Justification::centredLeft);
+   #endif
 
     // Preset strip
     g.setColour (juce::Colour (0xff12141a));

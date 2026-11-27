@@ -54,6 +54,18 @@ else()
     target_compile_options(effectsuite_neural PRIVATE -w)
 endif()
 
+# Identificador de la compilación (commit de git), para saber qué versión está instalada
+find_package(Git QUIET)
+set(EFFECTSUITE_BUILD_ID "local")
+if(GIT_FOUND)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                    OUTPUT_VARIABLE EFFECTSUITE_GIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(EFFECTSUITE_GIT_HASH)
+        set(EFFECTSUITE_BUILD_ID "${EFFECTSUITE_GIT_HASH}")
+    endif()
+endif()
+
 if(EFFECTSUITE_BUILD_PLUGIN)
     set(EFFECTSUITE_FORMATS Standalone VST3)
     if(APPLE)
@@ -86,7 +98,9 @@ if(EFFECTSUITE_BUILD_PLUGIN)
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
-        JUCE_ASIO=1)
+        JUCE_ASIO=1
+        EFFECTSUITE_VERSION_STRING="${PROJECT_VERSION}"
+        EFFECTSUITE_BUILD_ID_STRING="${EFFECTSUITE_BUILD_ID}")
 
     target_link_libraries(EffectSuite
         PRIVATE
