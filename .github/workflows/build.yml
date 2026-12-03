@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Compilar
         run: |
-          cmake -S . -B build -A x64 -DEFFECTSUITE_BUILD_TESTS=OFF
+          cmake -S . -B build -A x64 -DEFFECTSUITE_BUILD_TESTS=OFF -DEFFECTSUITE_BUILD_NUMBER=${{ github.run_number }}
           cmake --build build --config Release --parallel
       - name: Validar el plugin con pluginval
         shell: pwsh
@@ -62,7 +62,7 @@ jobs:
             choco install innosetup -y --no-progress
             $env:PATH += ";C:\Program Files (x86)\Inno Setup 6"
           }
-          $env:EFFECTSUITE_VERSION = (Select-String -Path CMakeLists.txt -Pattern 'project\(EffectSuite VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $env:EFFECTSUITE_VERSION = "0.2.${{ github.run_number }}"
           iscc installer\windows.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
@@ -77,7 +77,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Compilar
         run: |
-          cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DEFFECTSUITE_BUILD_TESTS=OFF
+          cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DEFFECTSUITE_BUILD_TESTS=OFF -DEFFECTSUITE_BUILD_NUMBER=${{ github.run_number }}
           cmake --build build --config Release --parallel
       - name: Validar el plugin con pluginval
         run: |
@@ -97,7 +97,8 @@ jobs:
           [[ "$archs" == *x86_64* && "$archs" == *arm64* ]]
       - name: Crear el instalador
         run: |
-          version=$(sed -n 's/^project(EffectSuite VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          version="0.2.${{ github.run_number }}"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/EffectSuite-sin-instalador/EffectSuite.app/Contents/Info.plist
           mkdir -p pkgroot/Applications pkgroot/Library/Audio/Plug-Ins/VST3 pkgroot/Library/Audio/Plug-Ins/Components
           cp -R dist/EffectSuite-sin-instalador/EffectSuite.app pkgroot/Applications/
           cp -R dist/EffectSuite-sin-instalador/EffectSuite.vst3 pkgroot/Library/Audio/Plug-Ins/VST3/

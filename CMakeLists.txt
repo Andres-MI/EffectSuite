@@ -2,7 +2,10 @@ cmake_minimum_required(VERSION 3.24)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Versión mínima de macOS")
 
-project(EffectSuite VERSION 0.1.0 LANGUAGES C CXX)
+# Cada compilación de GitHub lleva su propio número (0.2.<n.º de compilación>). Así los instaladores
+# siempre ven una versión más nueva que la instalada y la sustituyen.
+set(EFFECTSUITE_BUILD_NUMBER "0" CACHE STRING "Número de compilación (lo pone GitHub Actions)")
+project(EffectSuite VERSION 0.2.${EFFECTSUITE_BUILD_NUMBER} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
