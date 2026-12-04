@@ -67,7 +67,7 @@ public:
     //==========================================================================
     // Pedalera: qué pedales están colocados. Un pedal que no está en la pedalera no se muestra
     // y está apagado. El orden de la señal es fijo; esto solo decide cuáles se ven.
-    // Identificadores: gate, wah, comp, oct, phaser, od, dist, fuzz, eq, flanger, chorus, trem, delay, reverb, looper.
+    // Identificadores: gate, wah, comp, oct, phaser, od, dist, fuzz, bpre (previo de bajo), eq, flanger, chorus, trem, delay, reverb, looper.
     // El looper se coloca y se quita como los demás, pero siempre suena al final de la cadena.
     // El parámetro de encendido de cada uno es el identificador seguido de "On".
 
@@ -149,7 +149,7 @@ private:
     void updateOrder();
     juce::File presetFile (const juce::String& name) const;
     juce::File presetFolderOverride;
-    std::atomic<juce::uint32> preOrderPacked { 0x76543210u }, postOrderPacked { 0x543210u };
+    std::atomic<juce::uint64> preOrderPacked { 0x876543210ull }, postOrderPacked { 0x543210ull };
     juce::StringArray readBoard() const;
     void writeBoard (const juce::StringArray&);
     std::atomic<int> boardRevision { 0 };
@@ -202,7 +202,7 @@ private:
     } params {};
 
     std::atomic<float>* eqBandParams[fx::Equalizer::numBands] {};
-    std::atomic<float> *ampEngineParam = nullptr, *delayModelParam = nullptr, *reverbModelParam = nullptr, *looperOnParam = nullptr, *looperLevelParam = nullptr;
+    std::atomic<float> *ampEngineParam = nullptr, *delayModelParam = nullptr, *bpreParams[9] {}, *reverbModelParam = nullptr, *looperOnParam = nullptr, *looperLevelParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectSuiteProcessor)
 };

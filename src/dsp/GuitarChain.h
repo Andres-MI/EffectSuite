@@ -3,6 +3,7 @@
 #include <cstring>
 #include <vector>
 #include "Amp.h"
+#include "BassPreamp.h"
 #include "Compressor.h"
 #include "Distortion.h"
 #include "Fuzz.h"
@@ -66,12 +67,16 @@ struct ChainParams
     bool  mute = false;         // silencia la salida (afinador), con fundido
 
     // Orden de los pedales dentro de cada tramo: permutaciones de los índices de PrePedal y PostPedal
-    std::array<juce::uint8, 8> preOrder  { 0, 1, 2, 3, 4, 5, 6, 7 };
+    std::array<juce::uint8, 9> preOrder  { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
     std::array<juce::uint8, 6> postOrder { 0, 1, 2, 3, 4, 5 };
+
+    bool  bpreOn = false;
+    int   bpreModel = 0;        // 0 = Cálido, 1 = Moderno
+    float bpreDrive = 0.4f, bpreBlend = 0.6f, bpreBass = 0.0f, bpreMid = 0.0f, bpreMidFreq = 0.5f, bpreTreble = 0.0f, bpreLevel = 0.5f;
 };
 
 /** Pedales de antes del ampli, en su orden por defecto. */
-enum PrePedal : juce::uint8 { preGate, preWah, preComp, preOct, prePhaser, preOd, preDist, preFuzz, numPrePedals };
+enum PrePedal : juce::uint8 { preGate, preWah, preComp, preOct, prePhaser, preOd, preDist, preFuzz, preBassPre, numPrePedals };
 /** Pedales de después del ampli, en su orden por defecto. */
 enum PostPedal : juce::uint8 { postEq, postFlanger, postChorus, postTrem, postDelay, postReverb, numPostPedals };
 
@@ -255,7 +260,7 @@ public:
         const Discrete wanted { oversamplerIndex (p.quality), p.odModel, p.distModel, p.fuzzModel, p.ampModel,
                                 juce::jlimit (0, numCabs - 1, p.cabModel), p.wahMode,
                                 neural.isLoaded(), userIrLoaded.load (std::memory_order_relaxed),
-                                p.delayModel, p.reverbModel, p.ampEngine,
+                                p.delayModel, p.reverbModel, p.ampEngine, p.bpreModel,
                                 validOrder (p.preOrder), validOrder (p.postOrder) };
 
         if (firstBlock)
@@ -278,9 +283,10 @@ public:
             overdrive.prepare (osRate);
             distortion.prepare (osRate);
             fuzz.prepare (osRate);
+            bassPre.prepare (osRate);
             amp.prepare (osRate);
 
-            for (auto* f : { &gateFade, &wahFade, &compFade, &octFade, &phaserFade, &odFade, &distFade, &fuzzFade, &ampFade })
+            for (auto* f : { &gateFade, &wahFade, &compFade, &octFade, &phaserFade, &odFade, &distFade, &fuzzFade, &bpreFade, &ampFade })
                 f->prepare (osRate);
         }
 
@@ -304,6 +310,7 @@ public:
         overdrive.setControls (p.odDrive, p.odTone, p.odLevel);
         distortion.setControls (p.distGain, p.distTone, p.distLevel);
         fuzz.setControls (p.fuzzAmount, p.fuzzTone, p.fuzzLevel);
+        bassPre.setControls (applied.bpreModel, p.bpreDrive, p.bpreBlend, p.bpreBass, p.bpreMid, p.bpreMidFreq, p.bpreTreble, p.bpreLevel);
         amp.setControls (p.ampGain, p.ampBass, p.ampMid, p.ampTreble, p.ampPresence, p.ampMaster);
         chorus.setControls (p.chorusRate, p.chorusDepth, p.chorusMix);
         delay.setControls (p.delayTimeMs, p.delayFeedback, p.delayMix);
@@ -345,7 +352,7 @@ public:
 
             gateFade.snap (p.gateOn);       wahFade.snap (p.wahOn);         compFade.snap (p.compOn);
             octFade.snap (p.octOn);         phaserFade.snap (p.phaserOn);   odFade.snap (p.odOn);
-            distFade.snap (p.distOn);       fuzzFade.snap (p.fuzzOn);       ampFade.snap (ampModelled);
+            distFade.snap (p.distOn);       fuzzFade.snap (p.fuzzOn);       bpreFade.snap (p.bpreOn);       ampFade.snap (ampModelled);
             neuralFade.snap (ampNeural);    cabFade.snap (p.cabOn);         eqFade.snap (p.eqOn);
             flangerFade.snap (p.flangerOn); chorusFade.snap (p.chorusOn);   tremFade.snap (p.tremOn);
             delayFade.snap (p.delayOn);     reverbFade.snap (p.reverbOn);   muteFade.snap (p.mute);
@@ -360,6 +367,7 @@ public:
         if (odFade.set (p.odOn))            overdrive.reset();
         if (distFade.set (p.distOn))        distortion.reset();
         if (fuzzFade.set (p.fuzzOn))        fuzz.reset();
+        if (bpreFade.set (p.bpreOn))        bassPre.reset();
         if (ampFade.set (ampModelled))      amp.reset();
         neuralFade.set (ampNeural);
         if (cabFade.set (p.cabOn))          resetCabinet();
@@ -402,6 +410,7 @@ public:
                 case preOd:     if (odFade.active())     for (int i = 0; i < osSamples; ++i) d[i] += odFade.next()     * ((float) overdrive.process (d[i]) - d[i]); break;
                 case preDist:   if (distFade.active())   for (int i = 0; i < osSamples; ++i) d[i] += distFade.next()   * ((float) distortion.process (d[i]) - d[i]); break;
                 case preFuzz:   if (fuzzFade.active())   for (int i = 0; i < osSamples; ++i) d[i] += fuzzFade.next()   * ((float) fuzz.process (d[i]) - d[i]); break;
+                case preBassPre: if (bpreFade.active()) for (int i = 0; i < osSamples; ++i) d[i] += bpreFade.next() * ((float) bassPre.process (d[i]) - d[i]); break;
                 default: break;
             }
         }
@@ -592,8 +601,8 @@ private:
     {
         int quality = 1, odModel = 0, distModel = 0, fuzzModel = 0, ampModel = 0, cabModel = 0, wahMode = 0;
         bool neural = false, userIr = false;
-        int delayModel = 0, reverbModel = 0, ampEngine = 0;
-        std::array<juce::uint8, 8> preOrder  { 0, 1, 2, 3, 4, 5, 6, 7 };
+        int delayModel = 0, reverbModel = 0, ampEngine = 0, bpreModel = 0;
+        std::array<juce::uint8, 9> preOrder  { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
         std::array<juce::uint8, 6> postOrder { 0, 1, 2, 3, 4, 5 };
         bool operator== (const Discrete&) const = default;
     };
@@ -632,7 +641,7 @@ private:
     void resetBlocks() noexcept
     {
         gate.reset(); wah.reset(); compressor.reset(); octaver.reset(); phaser.reset();
-        overdrive.reset(); distortion.reset(); fuzz.reset(); amp.reset();
+        overdrive.reset(); distortion.reset(); fuzz.reset(); bassPre.reset(); amp.reset();
         equalizer.reset(); equalizerR.reset(); flanger.reset(); flangerR.reset(); chorus.reset(); tremolo.reset(); delay.reset();
         reverb.reset();
         spring.reset();
@@ -645,7 +654,7 @@ private:
     bool firstBlock = true;
     Discrete applied;
     float dipGain = 1.0f, dipTarget = 1.0f, dipStep = 1.0f;
-    Fade gateFade, wahFade, compFade, octFade, phaserFade, odFade, distFade, fuzzFade, ampFade, neuralFade,
+    Fade gateFade, wahFade, compFade, octFade, phaserFade, odFade, distFade, fuzzFade, bpreFade, ampFade, neuralFade,
          cabFade, eqFade, flangerFade, chorusFade, tremFade, delayFade, reverbFade, muteFade;
     std::vector<float> scratchA, scratchB;
     int neuralDrain = 0;
@@ -656,6 +665,7 @@ private:
     Overdrive overdrive;
     Distortion distortion;
     Fuzz fuzz;
+    BassPreamp bassPre;
     Amp amp;
     NeuralAmp neural;
     juce::SmoothedValue<float> neuralIn { 1.0f }, neuralOut { 1.0f };

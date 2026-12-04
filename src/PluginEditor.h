@@ -19,7 +19,7 @@ private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
-    enum class ValueStyle { unit, decibels, milliseconds };
+    enum class ValueStyle { unit, decibels, milliseconds, hertz };
     struct PedalDef;
 
     //==========================================================================
@@ -131,6 +131,8 @@ private:
         const juce::String& getName() const noexcept     { return name; }
         juce::Button& getSwitch() noexcept      { return footSwitch; }
         juce::Colour getColour() const noexcept { return colour; }
+        /** Ancho relativo en la fila: los pedales con muchos potenciómetros son más anchos. */
+        float getWidthFactor() const noexcept   { return (! sliders && ! looper && knobs.size() > 4) ? 1.6f : 1.0f; }
 
         float scale = 1.0f;
 
@@ -291,7 +293,7 @@ private:
     juce::TooltipWindow tooltipWindow { this };
     juce::ComponentAnimator animator;
     bool sizeRestored = false;
-    float rowX0[2] {}, rowStep[2] {};      // slot geometry of the pre/post rows, for drag targets
+    std::vector<float> rowCenters[2];     // centres of the pedals of each row, without the dragged one, for drag targets
 
     // Top bar
     std::unique_ptr<Knob> inputGain, outputLevel;

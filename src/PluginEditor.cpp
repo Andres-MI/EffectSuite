@@ -1244,6 +1244,7 @@ EffectSuiteEditor::EffectSuiteEditor (EffectSuiteProcessor& p)
 
     const auto dB = ValueStyle::decibels;
     const auto ms = ValueStyle::milliseconds;
+    const auto hz = ValueStyle::hertz;
 
     // Signal order. Names are UTF-8 and already upper case.
     const PedalDef pre[] = {
@@ -1255,6 +1256,9 @@ EffectSuiteEditor::EffectSuiteEditor (EffectSuiteProcessor& p)
         { "OVERDRIVE", "OD",     0xff3fa34d, "odOn",     "odModel",   { { "Drive", "odDrive" }, { "Tone", "odTone" }, { "Level", "odLevel" } } },
         { "DISTORSI\xc3\x93N", "DIST", 0xffe9812a, "distOn", "distModel", { { "Gain", "distGain" }, { "Tone", "distTone" }, { "Level", "distLevel" } } },
         { "FUZZ",      "FUZZ",   0xff7d4bc2, "fuzzOn",   "fuzzModel", { { "Fuzz", "fuzzAmount" }, { "Tone", "fuzzTone" }, { "Level", "fuzzLevel" } } },
+        { "PREVIO BAJO", "B-PRE", 0xff2b6f63, "bpreOn",  "bpreModel", { { "Drive", "bpreDrive" }, { "Blend", "bpreBlend" }, { "Level", "bpreLevel" },
+                                                                       { "Bass", "bpreBass", dB }, { "Mid", "bpreMid", dB }, { "Freq", "bpreMidFreq", hz },
+                                                                       { "Treble", "bpreTreble", dB } } },
     };
     const PedalDef post[] = {
         { "ECUALIZADOR", "EQ",    0xffddd2ae, "eqOn",      nullptr, { { "100", "eq100", dB }, { "200", "eq200", dB }, { "400", "eq400", dB }, { "800", "eq800", dB }, { "1.6k", "eq1k6", dB }, { "3.2k", "eq3k2", dB }, { "6.4k", "eq6k4", dB } }, true },
@@ -1459,6 +1463,7 @@ std::unique_ptr<EffectSuiteEditor::Knob> EffectSuiteEditor::createKnob (juce::Co
         {
             case ValueStyle::decibels:     return juce::String (v, 1) + " dB";
             case ValueStyle::milliseconds: return juce::String (juce::roundToInt (v)) + " ms";
+            case ValueStyle::hertz:        return v >= 1000.0f ? juce::String (v / 1000.0f, 1) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
             case ValueStyle::unit:         break;
         }
         return juce::String (v, 2);
@@ -1594,25 +1599,41 @@ void EffectSuiteEditor::layoutPedalRow (bool post, bool animate)
 
     const bool hasTile = shown.size() < pedals.size();
     const int items = (int) shown.size() + (hasTile ? 1 : 0);
-    const float units = (float) shown.size() + (hasTile ? tileFrac : 0.0f);
+    float units = hasTile ? tileFrac : 0.0f;
+    for (auto* p : shown) units += p->getWidthFactor();
     const float w = juce::jmin (maxW, (float) (r.getWidth() - gap * juce::jmax (0, items - 1)) / juce::jmax (0.1f, units));
 
-    rowX0[post ? 1 : 0] = (float) r.getX();
-    rowStep[post ? 1 : 0] = w + (float) gap;
+    // Centros de los pedales sin el que se arrastra: con ellos se calcula dónde caería
+    auto& centers = rowCenters[post ? 1 : 0];
+    centers.clear();
+    {
+        float cx = (float) r.getX();
+        for (auto* p : others)
+        {
+            const float pw = w * p->getWidthFactor();
+            centers.push_back (cx + 0.5f * pw);
+            cx += pw + (float) gap;
+        }
+    }
 
     float x = (float) r.getX();
     size_t next = 0;
-    for (int slot = 0; slot < (int) shown.size(); ++slot, x += w + (float) gap)
+    for (int slot = 0; slot < (int) shown.size(); ++slot)
     {
         if (slot == hole)
-            continue;   // the dragged pedal's gap
+        {
+            x += w * draggedPedal->getWidthFactor() + (float) gap;     // the dragged pedal's gap
+            continue;
+        }
 
         if (next >= others.size())
             break;
 
         auto* p = others[next++];
         p->scale = s;
-        const juce::Rectangle<int> b (juce::roundToInt (x), r.getY(), juce::roundToInt (w), r.getHeight());
+        const float pw = w * p->getWidthFactor();
+        const juce::Rectangle<int> b (juce::roundToInt (x), r.getY(), juce::roundToInt (pw), r.getHeight());
+        x += pw + (float) gap;
 
         if (animate)
         {
@@ -1629,13 +1650,14 @@ void EffectSuiteEditor::layoutPedalRow (bool post, bool animate)
     if (draggedPedal != nullptr && hole >= 0)
     {
         draggedPedal->scale = s;
-        draggedPedal->setBounds (draggedPedal->getX(), r.getY(), juce::roundToInt (w), r.getHeight());
+        draggedPedal->setBounds (draggedPedal->getX(), r.getY(), juce::roundToInt (w * draggedPedal->getWidthFactor()), r.getHeight());
     }
 
     tile.scale = s;
     tile.setVisible (hasTile);
-    tile.setBounds (juce::roundToInt ((float) r.getX() + (w + (float) gap) * (float) shown.size()),
-                    r.getY(), juce::roundToInt (w * tileFrac), r.getHeight());
+    float tileX = (float) r.getX();
+    for (auto* p : shown) tileX += w * p->getWidthFactor() + (float) gap;
+    tile.setBounds (juce::roundToInt (tileX), r.getY(), juce::roundToInt (w * tileFrac), r.getHeight());
 }
 
 void EffectSuiteEditor::beginPedalDrag (Stompbox& pedal, juce::Point<int> editorPos)
@@ -1669,11 +1691,17 @@ void EffectSuiteEditor::updatePedalDrag (Stompbox& pedal, juce::Point<int> edito
         int count = boardRow (post).size();
         if (boardRow (post).contains ("looper"))
             --count;   // nothing is dropped after the looper
-        const float step = rowStep[post ? 1 : 0];
+        // Cae delante del primer pedal cuyo centro quede a la derecha del puntero
+        if (count > 0)
+        {
+            const auto& centers = rowCenters[post ? 1 : 0];
+            int target = 0;
+            for (int i = 0; i < juce::jmin ((int) centers.size(), count - 1); ++i)
+                if ((float) editorPos.x > centers[(size_t) i])
+                    ++target;
 
-        if (count > 0 && step > 0.0f)
-            dragTargetIndex = juce::jlimit (0, count - 1,
-                                            (int) std::floor (((float) editorPos.x - rowX0[post ? 1 : 0]) / step));
+            dragTargetIndex = juce::jlimit (0, count - 1, target);
+        }
     }
 
     // The other pedals slide to open the gap at the drop position
@@ -1876,7 +1904,11 @@ void EffectSuiteEditor::showAddMenu (bool preRow, juce::Component& target)
             continue;
 
         ids.add (p->getId());
-        auto label = p->getName().toLowerCase();
+        // toLowerCase() no convierte las mayúsculas acentuadas: se hace a mano para las del español
+        auto label = p->getName().toLowerCase()
+                       .replace (juce::String::fromUTF8 ("Á"), juce::String::fromUTF8 ("á")).replace (juce::String::fromUTF8 ("É"), juce::String::fromUTF8 ("é"))
+                       .replace (juce::String::fromUTF8 ("Í"), juce::String::fromUTF8 ("í")).replace (juce::String::fromUTF8 ("Ó"), juce::String::fromUTF8 ("ó"))
+                       .replace (juce::String::fromUTF8 ("Ú"), juce::String::fromUTF8 ("ú")).replace (juce::String::fromUTF8 ("Ñ"), juce::String::fromUTF8 ("ñ"));
         label = label.substring (0, 1).toUpperCase() + label.substring (1);
 
         juce::Path swatch;

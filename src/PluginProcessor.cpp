@@ -69,6 +69,17 @@ APVTS::ParameterLayout EffectSuiteProcessor::createLayout()
     knob ("fuzzTone", "Fuzz Tone", 0.5f);
     knob ("fuzzLevel", "Fuzz Level", 0.5f);
 
+    layout.add (std::make_unique<Bool> (id ("bpreOn"), "Bass Preamp On", false));
+    layout.add (std::make_unique<Choice> (id ("bpreModel"), "Bass Preamp Model", juce::StringArray { juce::String::fromUTF8 ("Cálido"), "Moderno" }, 0));
+    knob ("bpreDrive", "Bass Preamp Drive", 0.4f);
+    knob ("bpreBlend", "Bass Preamp Blend", 0.6f);
+    for (auto band : { std::pair<const char*, const char*> { "bpreBass", "Bass Preamp Bass" }, { "bpreMid", "Bass Preamp Mid" }, { "bpreTreble", "Bass Preamp Treble" } })
+        layout.add (std::make_unique<Float> (id (band.first), band.second, Range (-12.0f, 12.0f, 0.1f), 0.0f,
+                                             juce::AudioParameterFloatAttributes().withLabel ("dB")));
+    layout.add (std::make_unique<Float> (id ("bpreMidFreq"), "Bass Preamp Mid Freq", Range (250.0f, 3000.0f, 1.0f, 0.3f), 800.0f,
+                                         juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+    knob ("bpreLevel", "Bass Preamp Level", 0.5f);
+
     layout.add (std::make_unique<Bool> (id ("ampOn"), "Amp On", true));
     layout.add (std::make_unique<Choice> (id ("ampModel"), "Amp Model", names (fx::voicings::all), 0));
     knob ("ampGain", "Amp Gain", 0.5f);
@@ -165,6 +176,10 @@ EffectSuiteProcessor::EffectSuiteProcessor()
 
     ampEngineParam = ref ("ampEngine");
     delayModelParam = ref ("delayModel");
+
+    int bp = 0;
+    for (auto* name : { "bpreOn", "bpreModel", "bpreDrive", "bpreBlend", "bpreBass", "bpreMid", "bpreMidFreq", "bpreTreble", "bpreLevel" })
+        bpreParams[bp++] = ref (name);
     reverbModelParam = ref ("reverbModel");
     looperOnParam = ref ("looperOn");
     looperLevelParam = ref ("looperLevel");
@@ -233,6 +248,15 @@ fx::ChainParams EffectSuiteProcessor::readParams() const
 
     p.ampEngine       = (int) ampEngineParam->load();
     p.delayModel      = (int) delayModelParam->load();
+    p.bpreOn          = bpreParams[0]->load() > 0.5f;
+    p.bpreModel       = (int) bpreParams[1]->load();
+    p.bpreDrive       = bpreParams[2]->load();
+    p.bpreBlend       = bpreParams[3]->load();
+    p.bpreBass        = bpreParams[4]->load();
+    p.bpreMid         = bpreParams[5]->load();
+    p.bpreMidFreq     = (float) (std::log (bpreParams[6]->load() / 250.0) / std::log (12.0));   // 250 Hz -> 0, 3 kHz -> 1
+    p.bpreTreble      = bpreParams[7]->load();
+    p.bpreLevel       = bpreParams[8]->load();
     p.reverbModel     = (int) reverbModelParam->load();
     p.looperOn        = looperOnParam->load() > 0.5f;
     p.looperLevel     = looperLevelParam->load();
@@ -288,7 +312,7 @@ fx::ChainParams EffectSuiteProcessor::readParams() const
     p.mute            = params.tunerMute->load() > 0.5f;
 
     const auto pre = preOrderPacked.load (std::memory_order_relaxed), post = postOrderPacked.load (std::memory_order_relaxed);
-    for (size_t i = 0; i < p.preOrder.size(); ++i)  p.preOrder[i]  = (juce::uint8) ((pre >> (4 * i)) & 0xf);
+    for (size_t i = 0; i < p.preOrder.size(); ++i)  p.preOrder[i]  = (juce::uint8) ((pre >> (4 * i)) & 0xfu);
     for (size_t i = 0; i < p.postOrder.size(); ++i) p.postOrder[i] = (juce::uint8) ((post >> (4 * i)) & 0xf);
     return p;
 }
@@ -534,7 +558,7 @@ juce::String EffectSuiteProcessor::getImpulseResponseName() const
 
 const juce::StringArray& EffectSuiteProcessor::getAllPedalIds()
 {
-    static const juce::StringArray ids { "gate", "wah", "comp", "oct", "phaser", "od", "dist", "fuzz",
+    static const juce::StringArray ids { "gate", "wah", "comp", "oct", "phaser", "od", "dist", "fuzz", "bpre",
                                          "eq", "flanger", "chorus", "trem", "delay", "reverb", "looper" };
     return ids;
 }
@@ -589,8 +613,8 @@ void EffectSuiteProcessor::updateOrder()
 
         for (int i = 0; i < count; ++i) order.addIfNotAlreadyThere (i);
 
-        juce::uint32 packed = 0;
-        for (int i = 0; i < count; ++i) packed |= (juce::uint32) order[i] << (4 * i);
+        juce::uint64 packed = 0;      // 4 bits por pedal
+        for (int i = 0; i < count; ++i) packed |= (juce::uint64) order[i] << (4 * i);
         return packed;
     };
 
@@ -808,11 +832,15 @@ namespace
         std::vector<std::pair<const char*, float>> values;
     };
 
-    // Modelos: ampli 0 Clean American, 1 British Crunch, 2 High Gain, 3 Tweed, 4 Class A Chime, 5 Modern Lead,
-    //          6 Bass Tube, 7 Bass Clean, 8 Bass Rock. Pantalla 0 4x12, 1 2x12, 2 1x12, 3 Bass 8x10, 4 Bass 1x15.
     const std::vector<FactoryPreset>& factoryPresets()
     {
         static const std::vector<FactoryPreset> presets {
+            // Modelos: ampli 0 Clean American, 1 British Crunch, 2 High Gain, 3 Tweed, 4 Class A Chime, 5 Modern Lead,
+            // 6 Bass Tube, 7 Bass Clean, 8 Bass Rock, 9 Plexi, 10 Thick Crunch, 11 Jazz Clean, 12 Rectified,
+            // 13 Brit Clean 100, 14 Bass Studio, 15 Bass DI. Pantalla 0 4x12, 1 2x12, 2 1x12, 3 Bass 8x10, 4 Bass 1x15.
+            // Overdrive: 4 Asym Drive, 5 Treble Boost. Distorsión: 4 Orange, 5 Swedish, 6 Bass Modern. Fuzz: 3 Big Fuzz.
+            // Previo de bajo: 0 Cálido, 1 Moderno. El orden de la lista es el que se ve en la app (y el número de
+            // programa MIDI): primero guitarra y después bajo.
             { "Guitarra: Limpio cristalino", "comp,chorus,reverb",
               { { "ampModel", 0 }, { "ampGain", 0.50f }, { "ampMaster", 0.65f }, { "ampTreble", 0.60f }, { "cabModel", 1 }, { "compSustain", 0.40f }, { "chorusMix", 0.45f }, { "reverbMix", 0.25f } } },
             { "Guitarra: Blues con cuerpo", "od,reverb",
@@ -835,20 +863,6 @@ namespace
             { "Guitarra: Ambiente", "comp,chorus,delay,reverb",
               { { "ampModel", 0 }, { "ampGain", 0.45f }, { "ampMaster", 0.65f }, { "cabModel", 1 }, { "chorusMix", 0.50f }, { "delayTime", 500.0f }, { "delayFeedback", 0.50f }, { "delayMix", 0.35f },
                 { "reverbSize", 0.85f }, { "reverbMix", 0.45f } } },
-            { "Bajo: Redondo a válvulas", "comp",
-              { { "ampModel", 6 }, { "ampGain", 0.50f }, { "cabModel", 3 }, { "compSustain", 0.45f } } },
-            { "Bajo: Limpio moderno", "comp,eq",
-              { { "ampModel", 7 }, { "ampGain", 0.50f }, { "ampMaster", 0.45f }, { "cabModel", 4 }, { "compSustain", 0.50f }, { "eq100", 2.0f }, { "eq400", -3.0f }, { "eq3k2", 3.0f } } },
-            { "Bajo: Rock", "comp,od",
-              { { "ampModel", 8 }, { "ampGain", 0.50f }, { "cabModel", 3 }, { "odModel", 3 }, { "odDrive", 0.40f } } },
-            { "Bajo: Fuzz", "fuzz",
-              { { "ampModel", 6 }, { "ampGain", 0.40f }, { "cabModel", 3 }, { "fuzzModel", 2 }, { "fuzzAmount", 0.60f } } },
-            { "Bajo: Sub octava", "comp,oct,chorus",
-              { { "ampModel", 7 }, { "ampGain", 0.50f }, { "ampMaster", 0.42f }, { "cabModel", 3 }, { "octSub", 0.50f }, { "octDry", 0.70f }, { "chorusMix", 0.35f } } },
-
-            // Añadidos con la segunda tanda de modelos. Amplis: 9 Plexi, 10 Thick Crunch, 11 Jazz Clean, 12 Rectified,
-            // 13 Brit Clean 100, 14 Bass Studio, 15 Bass DI. Overdrive: 4 Asym Drive, 5 Treble Boost.
-            // Distorsión: 4 Orange, 5 Swedish, 6 Bass Modern. Fuzz: 3 Big Fuzz.
             { "Guitarra: Plexi clásico", "od,delay",
               { { "ampModel", 9 }, { "ampGain", 0.60f }, { "cabModel", 0 }, { "odModel", 5 }, { "odDrive", 0.45f }, { "delayModel", 1 }, { "delayTime", 320.0f }, { "delayMix", 0.18f } } },
             { "Guitarra: Surf con muelles", "trem,reverb",
@@ -866,12 +880,29 @@ namespace
               { { "ampModel", 12 }, { "ampGain", 0.65f }, { "ampMid", 0.35f }, { "ampMaster", 0.62f }, { "cabModel", 0 }, { "gateThreshold", -55.0f }, { "odModel", 4 }, { "odDrive", 0.15f }, { "odLevel", 0.75f } } },
             { "Guitarra: Distorsión naranja", "dist,eq",
               { { "ampModel", 0 }, { "ampGain", 0.40f }, { "ampMaster", 0.60f }, { "cabModel", 0 }, { "distModel", 4 }, { "distGain", 0.60f }, { "distTone", 0.45f }, { "distLevel", 0.38f }, { "eq400", 2.0f }, { "eq3k2", -2.0f } } },
+
+            { "Bajo: Redondo a válvulas", "comp",
+              { { "ampModel", 6 }, { "ampGain", 0.50f }, { "cabModel", 3 }, { "compSustain", 0.45f } } },
+            { "Bajo: Limpio moderno", "comp,eq",
+              { { "ampModel", 7 }, { "ampGain", 0.50f }, { "ampMaster", 0.45f }, { "cabModel", 4 }, { "compSustain", 0.50f }, { "eq100", 2.0f }, { "eq400", -3.0f }, { "eq3k2", 3.0f } } },
+            { "Bajo: Rock", "comp,od",
+              { { "ampModel", 8 }, { "ampGain", 0.50f }, { "cabModel", 3 }, { "odModel", 3 }, { "odDrive", 0.40f } } },
+            { "Bajo: Fuzz", "fuzz",
+              { { "ampModel", 6 }, { "ampGain", 0.40f }, { "cabModel", 3 }, { "fuzzModel", 2 }, { "fuzzAmount", 0.60f } } },
+            { "Bajo: Sub octava", "comp,oct,chorus",
+              { { "ampModel", 7 }, { "ampGain", 0.50f }, { "ampMaster", 0.42f }, { "cabModel", 3 }, { "octSub", 0.50f }, { "octDry", 0.70f }, { "chorusMix", 0.35f } } },
             { "Bajo: Estudio", "comp",
               { { "ampModel", 14 }, { "ampGain", 0.50f }, { "ampMaster", 0.40f }, { "cabModel", 4 }, { "compSustain", 0.40f } } },
             { "Bajo: Directo con gruñido", "comp",
               { { "ampModel", 15 }, { "ampGain", 0.60f }, { "ampPresence", 0.65f }, { "cabModel", 3 }, { "compSustain", 0.45f } } },
             { "Bajo: Moderno agresivo", "comp,dist,eq",
               { { "ampModel", 7 }, { "ampGain", 0.50f }, { "ampMaster", 0.45f }, { "cabModel", 3 }, { "distModel", 6 }, { "distGain", 0.65f }, { "distTone", 0.60f }, { "distLevel", 0.40f }, { "eq100", 2.0f }, { "eq400", -2.5f } } },
+            { "Bajo: Previo moderno", "comp,bpre",
+              { { "ampModel", 7 }, { "ampGain", 0.45f }, { "ampMaster", 0.45f }, { "ampTreble", 0.35f }, { "cabModel", 3 }, { "compSustain", 0.60f }, { "bpreModel", 1 }, { "bpreDrive", 0.55f },
+                { "bpreBlend", 0.55f }, { "bpreBass", 3.0f }, { "bpreMid", -3.0f }, { "bpreMidFreq", 500.0f }, { "bpreLevel", 0.60f } } },
+            { "Bajo: Previo cálido", "bpre",
+              { { "ampModel", 7 }, { "ampGain", 0.45f }, { "ampMaster", 0.45f }, { "cabModel", 4 }, { "bpreModel", 0 }, { "bpreDrive", 0.45f },
+                { "bpreBlend", 0.70f }, { "bpreBass", 2.0f }, { "bpreMidFreq", 800.0f }, { "bpreLevel", 0.40f } } },
         };
         return presets;
     }

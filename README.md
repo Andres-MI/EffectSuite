@@ -17,6 +17,7 @@ Funciona como aplicación independiente y como plugin (VST3 en Windows y Mac, AU
 | Overdrive | Mid Boost, Blues, Transparent, Bass Drive, Asym Drive, Treble Boost | Circuito de diodos en la realimentación de un operacional, resuelto por Newton-Raphson en cada muestra |
 | Distorsión | Classic, Rodent, Metal, Bass Distortion, Orange, Swedish, Bass Modern | Circuito de recorte duro: operacional de alta ganancia y diodos a masa, resuelto igual |
 | Fuzz | Vintage, Octave, Bass Fuzz, Big Fuzz | Dos etapas de saturación asimétrica (modelo de comportamiento, no de circuito) |
+| Previo de bajo | Cálido, Moderno | Saturación con mezcla de señal limpia (Blend) y ecualizador de graves, medios con frecuencia ajustable y agudos |
 | Amplificador de guitarra | Clean American, Tweed, Class A Chime, British Crunch, Plexi, Thick Crunch, Jazz Clean, Brit Clean 100, High Gain, Modern Lead, Rectified | Previo de varias etapas de válvula, control de tonos calculado desde el circuito real y etapa de potencia con sag |
 | Capturas neuronales | Cualquier archivo `.nam` | Carga capturas de amplis y pedales reales en formato Neural Amp Modeler; sustituyen al ampli modelado |
 | Amplificador de bajo | Bass Tube, Bass Clean, Bass Rock, Bass Studio, Bass DI | Igual, con respuesta extendida en graves |
@@ -33,11 +34,11 @@ Los modelos "Bass" de los pedales conservan los graves limpios y solo saturan el
 
 El ampli tiene dos motores de válvulas, que se eligen en el cabezal. **Circuito** calcula cada etapa de previo desde el circuito de un 12AX7 (ecuación de Koren, con el cátodo y el condensador de acoplo cargándose con la señal) y una etapa de potencia cuya respuesta depende de la impedancia del altavoz y de la realimentación. **Clásico** usa curvas de saturación genéricas y se conserva para comparar.
 
-Orden de la señal: pedales de antes del ampli → amplificador → pantalla → pedales de después del ampli. Dentro de cada tramo los pedales se pueden añadir, quitar y reordenar. Antes del ampli van puerta, wah, compresor, octavador, phaser, overdrive, distorsión y fuzz; después, ecualizador, flanger, chorus, tremolo, delay y reverb.
+Orden de la señal: pedales de antes del ampli → amplificador → pantalla → pedales de después del ampli. Dentro de cada tramo los pedales se pueden añadir, quitar y reordenar. Antes del ampli van puerta, wah, compresor, octavador, phaser, overdrive, distorsión, fuzz y previo de bajo; después, ecualizador, flanger, chorus, tremolo, delay y reverb.
 
 ## Presets
 
-Hay 26 presets de fábrica (18 de guitarra y 8 de bajo) y se pueden guardar los propios, que se escriben como archivos `.espreset` en `Documentos/EffectSuite/Presets`. Un preset guarda pedales, ampli, pantalla, IR y captura; no cambia los ajustes del equipo (ganancia y canal de entrada, nivel de salida y calidad).
+Hay 28 presets de fábrica (18 de guitarra y 10 de bajo) y se pueden guardar los propios, que se escriben como archivos `.espreset` en `Documentos/EffectSuite/Presets`. Un preset guarda pedales, ampli, pantalla, IR y captura; no cambia los ajustes del equipo (ganancia y canal de entrada, nivel de salida y calidad).
 
 El procesado añade unas 4 muestras de latencia (0,1 ms). El resto de la latencia depende del driver y del tamaño de búfer de la interfaz de audio.
 

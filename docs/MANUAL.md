@@ -31,7 +31,7 @@ EffectSuite reproduce en tiempo real una cadena de señal completa:
 pedales de antes del ampli -> amplificador -> pantalla -> pedales de después del ampli
 ```
 
-Incluye 15 pedales (entre ellos un looper), 16 amplificadores (11 de guitarra y 5 de bajo), 5 pantallas, carga de respuestas a impulso propias, carga de capturas neuronales `.nam`, un afinador, un grabador de tomas con metrónomo y 26 presets de fábrica.
+Incluye 16 pedales (entre ellos un looper y un previo de bajo), 16 amplificadores (11 de guitarra y 5 de bajo), 5 pantallas, carga de respuestas a impulso propias, carga de capturas neuronales `.nam`, un afinador, un grabador de tomas con metrónomo y 26 presets de fábrica.
 
 ### Qué necesitas
 
@@ -274,7 +274,7 @@ Los presets de fábrica no llevan IR ni captura.
 
 ### 5.6 Presets de fábrica
 
-Hay 26: 18 de guitarra y 8 de bajo. Las descripciones se derivan de sus ajustes. Los pedales que se indican son los que el preset deja encendidos.
+Hay 28: 18 de guitarra y 10 de bajo, en ese orden. Las descripciones se derivan de sus ajustes. Los pedales que se indican son los que el preset deja encendidos.
 
 | Preset | Qué lleva |
 |---|---|
@@ -288,11 +288,6 @@ Hay 26: 18 de guitarra y 8 de bajo. Las descripciones se derivan de sus ajustes.
 | Guitarra: Fuzz psicodélico | Fuzz Vintage delante de un ampli Clean American con poca ganancia, más phaser lento y reverb. |
 | Guitarra: Funk auto-wah | Compresor con mucho sustain y wah en modo Auto, delante del Clean American con Guitar 2x12 Open. |
 | Guitarra: Ambiente | Clean American con Guitar 2x12 Open, compresor, chorus, delay largo (500 ms) con repeticiones, y reverb grande. |
-| Bajo: Redondo a válvulas | Ampli Bass Tube con la pantalla Bass 8x10 y un compresor. |
-| Bajo: Limpio moderno | Ampli Bass Clean con Bass 1x15, compresor y ecualizador con graves y agudos subidos y medios graves recortados. |
-| Bajo: Rock | Ampli Bass Rock con Bass 8x10, compresor y overdrive Bass Drive. |
-| Bajo: Fuzz | Ampli Bass Tube con Bass 8x10 y el fuzz Bass Fuzz. |
-| Bajo: Sub octava | Ampli Bass Clean con Bass 8x10, compresor, octavador (octava inferior) y chorus suave. |
 | Guitarra: Plexi clásico | Ampli Plexi con Guitar 4x12, overdrive Treble Boost con ganancia media y delay en modo Cinta de 320 ms con poca mezcla. |
 | Guitarra: Surf con muelles | Ampli Clean American con Guitar 2x12 Open y los agudos subidos, reverb de Muelles bastante presente y tremolo. |
 | Guitarra: Limpio jazz | Ampli Jazz Clean con Guitar 2x12 Open, compresor suave y chorus con mezcla alta. |
@@ -301,9 +296,16 @@ Hay 26: 18 de guitarra y 8 de bajo. Las descripciones se derivan de sus ajustes.
 | Guitarra: Metal sueco | Ampli British Crunch con poca ganancia y Guitar 4x12, puerta con umbral alto (-52 dB) y distorsión Swedish con ganancia y tono altos. |
 | Guitarra: Rectificado | Ampli Rectified con los medios bajados y Guitar 4x12, puerta (-55 dB) y overdrive Asym Drive con poca ganancia como refuerzo previo. |
 | Guitarra: Distorsión naranja | Ampli Clean American con poca ganancia, distorsión Orange y ecualizador que sube 400 Hz y baja 3,2 kHz. |
+| Bajo: Redondo a válvulas | Ampli Bass Tube con la pantalla Bass 8x10 y un compresor. |
+| Bajo: Limpio moderno | Ampli Bass Clean con Bass 1x15, compresor y ecualizador con graves y agudos subidos y medios graves recortados. |
+| Bajo: Rock | Ampli Bass Rock con Bass 8x10, compresor y overdrive Bass Drive. |
+| Bajo: Fuzz | Ampli Bass Tube con Bass 8x10 y el fuzz Bass Fuzz. |
+| Bajo: Sub octava | Ampli Bass Clean con Bass 8x10, compresor, octavador (octava inferior) y chorus suave. |
 | Bajo: Estudio | Ampli Bass Studio con Bass 1x15 y un compresor. |
 | Bajo: Directo con gruñido | Ampli Bass DI con la presencia subida, Bass 8x10 y compresor. |
 | Bajo: Moderno agresivo | Ampli Bass Clean con Bass 8x10, compresor, distorsión Bass Modern y ecualizador que sube 100 Hz y baja 400 Hz. |
+| Bajo: Previo moderno | Pedal Previo bajo en modo Moderno con Drive medio y Blend a la mitad, graves subidos y medios bajados a 500 Hz, compresor delante, sobre el ampli Bass Clean con los agudos bajados y Bass 8x10. |
+| Bajo: Previo cálido | Pedal Previo bajo en modo Cálido con mucho Blend (la señal limpia domina) y los graves algo subidos, sobre el ampli Bass Clean con Bass 1x15. |
 
 ---
 
@@ -437,6 +439,28 @@ Dos etapas de saturación muy asimétrica, de recorte casi cuadrado. Es un **mod
 
 Consejo: el fuzz responde al volumen de la guitarra y a lo que haya antes; ponlo el primero en la cadena (antes de compresor o wah) y prueba a bajar el volumen de la guitarra para limpiar el sonido. **Big Fuzz** sale muy fuerte: baja **Level** antes de encenderlo.
 
+#### Previo bajo
+
+Un previo de bajo en formato pedal: satura, mezcla con la señal limpia y ecualiza. Sirve para dar carácter al bajo delante de cualquier ampli, o para grabar directo con un ampli limpio (Bass Clean) detrás. Es más ancho que los demás pedales porque tiene más controles.
+
+| Modelo | Qué hace |
+|---|---|
+| **Cálido** | Satura toda la señal de forma suave y asimétrica, como un previo de válvulas, y recorta los agudos más altos como haría un altavoz de bajo. |
+| **Moderno** | Quita los graves antes de saturar, así que la distorsión no embarra el fondo, y recorta más duro en dos etapas, con más agudos y un realce de medios altos ("gruñido"). Los graves vuelven por **Blend**. |
+
+| Control | Qué hace |
+|---|---|
+| **Drive** | Cantidad de saturación. |
+| **Blend** | Mezcla entre la señal saturada y la limpia. A 0 sale el bajo limpio (solo con el ecualizador). |
+| **Level** | Volumen de salida. |
+| **Bass** | Graves, de -12 a +12 dB. |
+| **Mid** y **Freq** | Medios, de -12 a +12 dB, en la frecuencia que marque **Freq** (de 250 Hz a 3 kHz). |
+| **Treble** | Agudos, de -12 a +12 dB. |
+
+Consejo: en Moderno, empieza con **Blend** a la mitad y sube **Drive** hasta que el gruñido se oiga sin que desaparezca la definición; bajar un poco los medios en 400–500 Hz limpia el sonido.
+
+Si prefieres el previo como ampli, el modelo de ampli **Bass DI** es la versión equivalente sin pedal.
+
 ### 6.2 Después del ampli
 
 #### Ecualizador
@@ -556,6 +580,7 @@ Consejo: empieza con un compás o dos que marques con el metrónomo; es más fá
 | Overdrive | Bass Drive |
 | Distorsión | Bass Distortion, Bass Modern |
 | Fuzz | Bass Fuzz |
+| Previo bajo | Pedal entero (modos Cálido y Moderno) |
 | Amplificador | Bass Tube, Bass Clean, Bass Rock, Bass Studio, Bass DI |
 | Pantalla | Bass 8x10, Bass 1x15 |
 
@@ -804,7 +829,7 @@ EffectSuite responde a dos tipos de mensajes MIDI.
 | **Control Change 11** (expresión) o **Control Change 4** (pedal de pie) | Mueve la posición del wah (**Position**). Usa el wah en modo **Manual**. |
 | **Program Change** | Carga un preset por número. El 0 es el primer preset de fábrica y sigue por la lista de fábrica en orden; después vienen tus presets, por orden alfabético. |
 
-Con los 26 presets de fábrica, los números **0 a 25** cargan los de fábrica y el **26** y siguientes cargan tus presets de usuario.
+Con los 28 presets de fábrica, los números **0 a 17** cargan los de guitarra, del **18 al 27** los de bajo (en el orden de la lista) y el **28** y siguientes tus presets de usuario.
 
 ### Conectar un pedal o controlador MIDI
 
@@ -898,7 +923,7 @@ Comprueba que el wah está **encendido**, en modo **Manual**, y que tu dispositi
 ## 15. Limitaciones conocidas
 
 - **El octavador es monofónico.** Solo funciona bien con notas sueltas. Con acordes o varias cuerdas a la vez, el resultado no es fiable.
-- **Los pedales no pueden cruzar al otro lado del ampli.** Los ocho de antes (Puerta, Wah, Compresor, Octavador, Phaser, Overdrive, Distorsión, Fuzz) siempre van antes del ampli, y los siete de después (Ecualizador, Flanger, Chorus, Tremolo, Delay, Reverb, Looper) siempre después. Solo puedes reordenarlos dentro de su fila. Por la misma razón, no hay lazo de efectos con el ampli ni se puede poner, por ejemplo, un chorus antes del ampli.
+- **Los pedales no pueden cruzar al otro lado del ampli.** Los nueve de antes (Puerta, Wah, Compresor, Octavador, Phaser, Overdrive, Distorsión, Fuzz) siempre van antes del ampli, y los siete de después (Ecualizador, Flanger, Chorus, Tremolo, Delay, Reverb, Looper) siempre después. Solo puedes reordenarlos dentro de su fila. Por la misma razón, no hay lazo de efectos con el ampli ni se puede poner, por ejemplo, un chorus antes del ampli.
 - **Cada tipo de pedal solo existe una vez** en la pedalera.
 - **El fuzz es un modelo de comportamiento**, no una simulación de un circuito concreto, a diferencia del overdrive y la distorsión.
 - **Los instaladores no están firmados**, por eso Windows y macOS muestran avisos la primera vez.

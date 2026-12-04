@@ -296,7 +296,7 @@ void testCpu()
         fx::ChainParams p;
         p.odOn = true; p.ampOn = true; p.ampModel = 2; p.ampGain = 0.7f; p.cabOn = true; p.gateOn = true; p.quality = q;
         p.compOn = p.distOn = p.fuzzOn = p.chorusOn = p.delayOn = p.reverbOn = true;
-        p.wahOn = p.octOn = p.phaserOn = p.eqOn = p.flangerOn = p.tremOn = true;
+        p.wahOn = p.octOn = p.phaserOn = p.eqOn = p.flangerOn = p.tremOn = p.bpreOn = true;
         auto x = sine (196.0, fs, 0.3, (size_t) (fs * seconds));
         const auto t0 = std::chrono::steady_clock::now();
         runChain (chain, x, p);
@@ -462,6 +462,37 @@ void testLevels()
         check (second[0] > third[0] + 6.0, "motor de circuito: en limpio domina el 2.º armónico, como en una válvula");
         check (thdByGain[0][0] < thdByGain[0][1] && thdByGain[0][1] < thdByGain[0][2], "motor de circuito: la distorsión crece de forma gradual con la ganancia");
     }
+
+    // La etapa de potencia tiene un lazo de realimentación: con cualquier ajuste, un impulso
+    // pequeño tiene que apagarse solo (si el lazo ganase más de 1 en alguna frecuencia, oscilaría)
+    {
+        bool stable = true;
+        double worst = 0.0;
+
+        for (double rate : { 88200.0, 192000.0, 384000.0 })
+            for (double feedback : { 0.0, 0.5, 0.9, 1.0 })
+                for (bool bassSpeaker : { false, true })
+                    for (double presence : { 0.0, 0.8 })
+                    {
+                        fx::PowerStage stage;
+                        stage.prepare (rate);
+                        stage.setCharacter (feedback, 0.2, bassSpeaker);
+                        stage.setPresence (presence);
+                        double tail = 0.0;
+                        const int n = (int) rate;
+                        for (int i = 0; i < n; ++i)
+                        {
+                            const double y = stage.process (i == 0 ? 1e-3 : 0.0);
+                            if (! std::isfinite (y)) { stable = false; break; }
+                            if (i > n / 2) tail = std::max (tail, std::abs (y));
+                        }
+                        worst = std::max (worst, tail);
+                        stable = stable && tail < 1e-9;
+                    }
+
+        std::printf ("   etapa de potencia: resto de un impulso al cabo de 0,5 s, el peor caso %.1e\n", worst);
+        check (stable, "motor de circuito: el lazo de realimentación de la etapa de potencia es estable con cualquier ajuste");
+    }
 }
 
 //==============================================================================
@@ -495,6 +526,8 @@ void testStability()
         p.reverbOn = u (rng) > 0.5f; p.reverbSize = u (rng); p.reverbMix = u (rng);
         p.wahOn = u (rng) > 0.5f; p.wahMode = u (rng) > 0.5f ? 1 : 0; p.wahPosition = u (rng); p.wahQ = u (rng);
         p.octOn = u (rng) > 0.5f; p.octSub = u (rng); p.octDry = u (rng);
+        p.bpreOn = u (rng) > 0.5f; p.bpreModel = u (rng) > 0.5f ? 1 : 0; p.bpreDrive = u (rng); p.bpreBlend = u (rng);
+        p.bpreBass = 24.0f * u (rng) - 12.0f; p.bpreMid = 24.0f * u (rng) - 12.0f; p.bpreMidFreq = u (rng); p.bpreTreble = 24.0f * u (rng) - 12.0f; p.bpreLevel = u (rng);
         p.phaserOn = u (rng) > 0.5f; p.phaserRate = u (rng); p.phaserDepth = u (rng); p.phaserFeedback = u (rng);
         p.eqOn = u (rng) > 0.5f; for (auto& band : p.eqBands) band = 24.0f * u (rng) - 12.0f;
         p.delayModel = u (rng) > 0.5f ? 1 : 0; p.reverbModel = u (rng) > 0.5f ? 1 : 0; p.looperOn = u (rng) > 0.5f; p.looperLevel = u (rng);
@@ -732,6 +765,89 @@ void testSecondBatch()
         play (0.0, 4800);
         check (mutedPeak < 1e-6 && stoppedPeak < 1e-6 && looper.getState() == fx::Looper::State::empty && looper.getLengthSeconds() == 0.0,
                "apagado o parado no suena, y borrar lo deja vacío");
+    }
+}
+
+//==============================================================================
+void testBassPreamp()
+{
+    std::printf ("\n15. Previo de bajo\n");
+    const double fs = 48000.0;
+    const int order = 15, n = 1 << order;
+    auto binOf = [&] (double hz) { return (int) std::lround (hz * n / fs); };
+
+    auto spectrum = [&] (const fx::ChainParams& p, double hz, double amp)
+    {
+        fx::GuitarChain chain;
+        chain.prepare (fs, 64);
+        auto x = sine (binOf (hz) * fs / n, fs, amp, (size_t) (2 * n));
+        runChain (chain, x, p);
+        return powerSpectrum (x.data() + n, order);
+    };
+
+    auto params = [] (int model, float drive, float blend)
+    {
+        auto p = cleanParams();
+        p.bpreOn = true; p.bpreModel = model; p.bpreDrive = drive; p.bpreBlend = blend;
+        p.bpreLevel = 0.7071f;      // nivel unidad (2 * 0,7071^2 = 1)
+        return p;
+    };
+
+    bool satOk = true, cleanOk = true, aliasOk = true;
+
+    for (int model = 0; model < 2; ++model)
+    {
+        const int bin = binOf (110.0);
+        const double thdLow = thdOf (spectrum (params (model, 0.1f, 1.0f), 110.0, 0.1), bin);
+        const auto hot = spectrum (params (model, 1.0f, 1.0f), 110.0, 0.1);
+        const double thdHigh = thdOf (hot, bin);
+
+        // Con Blend a cero sale la señal limpia: sin armónicos y al mismo nivel
+        const auto dry = spectrum (params (model, 1.0f, 0.0f), 110.0, 0.1);
+        const double dryThd = thdOf (dry, bin);
+        const double dryLevel = 10.0 * std::log10 (dry[(size_t) bin]) - 10.0 * std::log10 (spectrum (cleanParams(), 110.0, 0.1)[(size_t) bin]);
+
+        const int audible = (int) (20000.0 * n / fs);
+        double total = 0.0, legit = 0.0;
+        const auto treble = spectrum (params (model, 1.0f, 1.0f), 1244.0, 0.1);
+        const int tb = binOf (1244.0);
+        for (int b = 1; b < audible; ++b) total += treble[(size_t) b];
+        for (int b = tb; b < audible - 1; b += tb) for (int k = -1; k <= 1; ++k) legit += treble[(size_t) (b + k)];
+        const double alias = 10.0 * std::log10 (std::max (total - legit, 1e-30) / total);
+
+        std::printf ("   %s: THD %.1f %% -> %.1f %% con Drive; con Blend a 0: THD %.2f %%, nivel %+.2f dB; aliasing audible %.1f dB\n",
+                     model == 0 ? "Cálido " : "Moderno", 100.0 * thdLow, 100.0 * thdHigh, 100.0 * dryThd, dryLevel, alias);
+        satOk = satOk && thdHigh > thdLow && thdHigh > 0.1;
+        cleanOk = cleanOk && dryThd < 0.001 && std::abs (dryLevel) < 0.2;
+        aliasOk = aliasOk && alias < -50.0;
+    }
+
+    check (satOk, "previo de bajo: los dos modos saturan más al subir Drive");
+    check (cleanOk, "previo de bajo: con Blend a cero sale la señal limpia, sin cambiar el nivel");
+    check (aliasOk, "previo de bajo: aliasing audible por debajo de -50 dB a 4x");
+
+    // Ecualizador del previo: graves, medios en la frecuencia elegida y agudos
+    {
+        auto eqLevel = [&] (fx::ChainParams p, double hz) { return 10.0 * std::log10 (spectrum (p, hz, 0.05)[(size_t) binOf (hz)]); };
+        auto flat = params (0, 0.0f, 0.0f);
+        auto boosted = flat;
+        boosted.bpreBass = 9.0f; boosted.bpreMid = 9.0f; boosted.bpreTreble = 9.0f;
+        boosted.bpreMidFreq = (float) (std::log (1000.0 / 250.0) / std::log (12.0));      // 1 kHz
+        flat.bpreMidFreq = boosted.bpreMidFreq;
+        const double low = eqLevel (boosted, 40.0) - eqLevel (flat, 40.0);
+        const double midGain = eqLevel (boosted, 1000.0) - eqLevel (flat, 1000.0);
+        const double high = eqLevel (boosted, 10000.0) - eqLevel (flat, 10000.0);
+        std::printf ("   ecualizador a +9 dB: 40 Hz %+.1f dB, 1 kHz %+.1f dB, 10 kHz %+.1f dB\n", low, midGain, high);
+        check (low > 7.0 && midGain > 7.0 && high > 7.0, "previo de bajo: graves, medios y agudos suben lo que marcan sus controles");
+    }
+
+    // Modo moderno: los graves no pasan por la distorsión, así que una nota grave sale limpia con Blend alto
+    {
+        const int bin = binOf (41.0);
+        const double warmThd = thdOf (spectrum (params (0, 0.8f, 0.5f), 41.0, 0.15), bin);
+        const double modernThd = thdOf (spectrum (params (1, 0.8f, 0.5f), 41.0, 0.15), bin);
+        std::printf ("   Mi grave (41 Hz), Drive alto y Blend a la mitad: THD %.1f %% en Cálido, %.1f %% en Moderno\n", 100.0 * warmThd, 100.0 * modernThd);
+        check (modernThd < warmThd, "previo de bajo moderno: los graves quedan más limpios que en el cálido");
     }
 }
 
@@ -1308,6 +1424,7 @@ int main (int argc, char** argv)
     testNeural();
     testRobustness();
     testSecondBatch();
+    testBassPreamp();
 
     if (argc == 3 && juce::String (argv[1]) == "--render")
         renderDemos (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])));
