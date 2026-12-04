@@ -1021,6 +1021,18 @@ EffectSuiteEditor::CabUnit::CabUnit (EffectSuiteEditor& e) : editor (e)
     power.setTooltip ("Pantalla");
     addAndMakeVisible (power);
     powerAttachment = std::make_unique<ButtonAttachment> (editor.processor.apvts, "cabOn", power);
+
+    // Mezcla limpia: graves limpios por debajo del cruce y el ampli por encima
+    blendKnobs.push_back (editor.createKnob (*this, "Blend", "blendAmount", ValueStyle::unit));
+    blendKnobs.push_back (editor.createKnob (*this, "Cruce", "blendCrossover", ValueStyle::hertz));
+    blendKnobs.push_back (editor.createKnob (*this, "Limpia", "blendClean", ValueStyle::decibels));
+    blendKnobs[0]->slider.setTooltip (juce::String::fromUTF8 ("Mezcla la señal limpia por debajo del cruce con el ampli por encima. A 0, solo el ampli."));
+    blendKnobs[1]->slider.setTooltip (juce::String::fromUTF8 ("Frecuencia de cruce: por debajo suena la señal limpia."));
+    blendKnobs[2]->slider.setTooltip (juce::String::fromUTF8 ("Nivel de la señal limpia."));
+    blendInvert.setButtonText ("Invertir fase");
+    blendInvert.setTooltip (juce::String::fromUTF8 ("Si con la mezcla los graves suenan huecos, prueba a invertir la fase de la señal limpia."));
+    addAndMakeVisible (blendInvert);
+    blendInvertAttachment = std::make_unique<ButtonAttachment> (editor.processor.apvts, "blendInvert", blendInvert);
     lastOn = power.getToggleState();
 
     power.onStateChange = [this]
@@ -1103,6 +1115,16 @@ void EffectSuiteEditor::CabUnit::paint (juce::Graphics& g)
     g.drawText ("PANTALLA", titleArea, juce::Justification::centredLeft);
 
     drawLight (g, lightArea.toFloat().getCentre(), 6.0f * s, juce::Colour (0xffff7a1a), lastOn);
+
+    // Mezcla limpia
+    const auto blend = blendArea.toFloat();
+    g.setColour (juce::Colour (0xff1d2026));
+    g.fillRoundedRectangle (blend, 5.0f * s);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (blend, 5.0f * s, 1.0f);
+    g.setColour (accentColour);
+    g.setFont (juce::FontOptions (juce::jmax (9.0f, 12.5f * s), juce::Font::bold));
+    g.drawText ("MEZCLA LIMPIA", blendTitleArea, juce::Justification::centred);
 }
 
 void EffectSuiteEditor::CabUnit::resized()
@@ -1110,7 +1132,20 @@ void EffectSuiteEditor::CabUnit::resized()
     const float s = scale;
     auto r = getLocalBounds().reduced (juce::roundToInt (9 * s));
 
-    grilleArea = r.removeFromLeft (juce::jmin (r.getHeight(), juce::roundToInt ((float) r.getWidth() * 0.36f)));
+    // Mezcla limpia a la derecha
+    blendArea = r.removeFromRight (juce::roundToInt ((float) r.getWidth() * 0.34f));
+    r.removeFromRight (juce::roundToInt (7 * s));
+    {
+        auto b = blendArea.reduced (juce::roundToInt (6 * s), juce::roundToInt (5 * s));
+        blendTitleArea = b.removeFromTop (juce::roundToInt (20 * s));
+        blendInvert.setBounds (b.removeFromBottom (juce::jmax (18, juce::roundToInt (24 * s))));
+        const int labelH = juce::roundToInt (smallFont (11.5f, s) + 3.0f);
+        const int cellW = b.getWidth() / (int) blendKnobs.size();
+        for (auto& k : blendKnobs)
+            placeKnob (*k, b.removeFromLeft (cellW), labelH, smallFont (11.5f, s), juce::roundToInt (56 * s));
+    }
+
+    grilleArea = r.removeFromLeft (juce::jmin (r.getHeight(), juce::roundToInt ((float) r.getWidth() * 0.27f)));
     r.removeFromLeft (juce::roundToInt (7 * s));
     panelArea = r;
 

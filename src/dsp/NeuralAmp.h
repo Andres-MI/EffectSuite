@@ -61,6 +61,9 @@ public:
 
     bool isLoaded() const noexcept { return loaded.load (std::memory_order_relaxed); }
 
+    /** Retraso que añade la conversión de frecuencia (si la hay), en muestras del audio. Aproximado. */
+    double getLatencySamples() const noexcept { return resampling ? 10.0 : 0.0; }
+
     /** Hilo de audio. Procesa en el sitio; si no hay captura (o se está cambiando) no toca la señal. */
     void process (float* data, int numSamples) noexcept;
 

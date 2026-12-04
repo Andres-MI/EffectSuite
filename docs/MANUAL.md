@@ -274,7 +274,7 @@ Los presets de fábrica no llevan IR ni captura.
 
 ### 5.6 Presets de fábrica
 
-Hay 28: 18 de guitarra y 10 de bajo, en ese orden. Las descripciones se derivan de sus ajustes. Los pedales que se indican son los que el preset deja encendidos.
+Hay 30: 18 de guitarra y 12 de bajo, en ese orden. Las descripciones se derivan de sus ajustes. Los pedales que se indican son los que el preset deja encendidos.
 
 | Preset | Qué lleva |
 |---|---|
@@ -305,6 +305,8 @@ Hay 28: 18 de guitarra y 10 de bajo, en ese orden. Las descripciones se derivan 
 | Bajo: Directo con gruñido | Ampli Bass DI con la presencia subida, Bass 8x10 y compresor. |
 | Bajo: Moderno agresivo | Ampli Bass Clean con Bass 8x10, compresor, distorsión Bass Modern y ecualizador que sube 100 Hz y baja 400 Hz. |
 | Bajo: Previo moderno | Pedal Previo bajo en modo Moderno con Drive medio y Blend a la mitad, graves subidos y medios bajados a 500 Hz, compresor delante, sobre el ampli Bass Clean con los agudos bajados y Bass 8x10. |
+| Bajo: Metal con mezcla | Ampli Bass Rock muy saturado con Bass 8x10, puerta y compresor, y la mezcla limpia a tope con el cruce en 180 Hz: graves limpios y distorsión solo por encima. |
+| Bajo: Funk con pegada | Ampli Bass DI con los agudos subidos, Bass 1x15, compresor rápido con mucho sustain y mezcla limpia a 0,6 con el cruce en 120 Hz. |
 | Bajo: Previo cálido | Pedal Previo bajo en modo Cálido con mucho Blend (la señal limpia domina) y los graves algo subidos, sobre el ampli Bass Clean con Bass 1x15. |
 
 ---
@@ -660,6 +662,19 @@ Notas:
 
 ---
 
+### 7.5 Mezcla limpia en paralelo
+
+En el bloque de la pantalla, a la derecha, está **MEZCLA LIMPIA**. Mezcla la señal limpia del instrumento con lo que sale del ampli y la pantalla: por debajo de la frecuencia de cruce suena la limpia y por encima el ampli. Es la técnica habitual en el bajo para que los graves no se pierdan ni se embarren con la distorsión; también sirve en funk para conservar pegada.
+
+| Control | Qué hace |
+|---|---|
+| **Blend** | A 0, solo suena el ampli (la mezcla no actúa). A 1, por debajo del cruce todo es señal limpia. |
+| **Cruce** | Frecuencia de cruce, de 80 a 250 Hz. Más alto deja más zona limpia. |
+| **Limpia** | Nivel de la señal limpia, de -12 a +12 dB. |
+| **Invertir fase** | Los filtros del ampli y de la pantalla desplazan la fase de los graves. Si al subir **Blend** los graves suenan huecos o más flojos, actívalo. |
+
+La señal limpia se toma a la entrada, antes de cualquier pedal, y se retrasa lo mismo que el sonido del ampli para que coincidan. Funciona igual con el ampli modelado que con una captura neuronal.
+
 ## 8. Capturas neuronales (.nam)
 
 ### 8.1 Qué son
@@ -829,7 +844,7 @@ EffectSuite responde a dos tipos de mensajes MIDI.
 | **Control Change 11** (expresión) o **Control Change 4** (pedal de pie) | Mueve la posición del wah (**Position**). Usa el wah en modo **Manual**. |
 | **Program Change** | Carga un preset por número. El 0 es el primer preset de fábrica y sigue por la lista de fábrica en orden; después vienen tus presets, por orden alfabético. |
 
-Con los 28 presets de fábrica, los números **0 a 17** cargan los de guitarra, del **18 al 27** los de bajo (en el orden de la lista) y el **28** y siguientes tus presets de usuario.
+Con los 30 presets de fábrica, los números **0 a 17** cargan los de guitarra, del **18 al 29** los de bajo (en el orden de la lista) y el **30** y siguientes tus presets de usuario.
 
 ### Conectar un pedal o controlador MIDI
 

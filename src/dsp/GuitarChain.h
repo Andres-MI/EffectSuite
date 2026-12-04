@@ -4,6 +4,7 @@
 #include <vector>
 #include "Amp.h"
 #include "BassPreamp.h"
+#include "CleanBlend.h"
 #include "Compressor.h"
 #include "Distortion.h"
 #include "Fuzz.h"
@@ -69,6 +70,11 @@ struct ChainParams
     // Orden de los pedales dentro de cada tramo: permutaciones de los índices de PrePedal y PostPedal
     std::array<juce::uint8, 9> preOrder  { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
     std::array<juce::uint8, 6> postOrder { 0, 1, 2, 3, 4, 5 };
+
+    float blendAmount = 0.0f;       // mezcla limpia en paralelo: 0 = solo ampli, 1 = cruce completo
+    float blendCrossover = 150.0f;  // Hz
+    float blendCleanDb = 0.0f;
+    bool  blendInvert = false;
 
     bool  bpreOn = false;
     int   bpreModel = 0;        // 0 = Cálido, 1 = Moderno
@@ -167,6 +173,7 @@ public:
         chorus.prepare (fs);
         delay.prepare (fs);
         spring.prepare (fs);
+        cleanBlend.prepare (fs, maxBlockSize);
         looper.prepare (fs);
         reverb.setSampleRate (fs);
         reverb.reset();
@@ -310,6 +317,7 @@ public:
         overdrive.setControls (p.odDrive, p.odTone, p.odLevel);
         distortion.setControls (p.distGain, p.distTone, p.distLevel);
         fuzz.setControls (p.fuzzAmount, p.fuzzTone, p.fuzzLevel);
+        cleanBlend.setControls (p.blendAmount, p.blendCrossover, p.blendCleanDb, p.blendInvert);
         bassPre.setControls (applied.bpreModel, p.bpreDrive, p.bpreBlend, p.bpreBass, p.bpreMid, p.bpreMidFreq, p.bpreTreble, p.bpreLevel);
         amp.setControls (p.ampGain, p.ampBass, p.ampMid, p.ampTreble, p.ampPresence, p.ampMaster);
         chorus.setControls (p.chorusRate, p.chorusDepth, p.chorusMix);
@@ -384,6 +392,7 @@ public:
         {
             const float x = data[i];
             data[i] = isFiniteSample (x) ? x * inputGain.getNextValue() : (inputGain.getNextValue(), 0.0f);
+            cleanBlend.pushClean (data[i]);     // la señal limpia, antes de cualquier pedal
         }
 
         // --- Pedales de antes del ampli y ampli modelado, sobremuestreados y en el orden elegido
@@ -456,6 +465,16 @@ public:
                     stage.process (context);
 
             for (int i = 0; i < numSamples; ++i) data[i] += cabFade.next() * (wet[i] - data[i]);
+        }
+
+        // --- Mezcla limpia en paralelo, después de la pantalla
+        if (cleanBlend.active())
+        {
+            const double latency = (quality >= 0 ? (double) oversamplers[(size_t) quality]->getLatencyInSamples() : 0.0)
+                                 + (applied.neural && p.ampOn ? neural.getLatencySamples() : 0.0);
+
+            for (int i = 0; i < numSamples; ++i)
+                data[i] = cleanBlend.process (data[i], numSamples - 1 - i, latency);
         }
 
         // --- Pedales de después del ampli: estéreo y en el orden elegido
@@ -645,6 +664,7 @@ private:
         equalizer.reset(); equalizerR.reset(); flanger.reset(); flangerR.reset(); chorus.reset(); tremolo.reset(); delay.reset();
         reverb.reset();
         spring.reset();
+        cleanBlend.reset();
         resetCabinet();
     }
 
@@ -679,6 +699,7 @@ private:
     Delay delay;
     juce::Reverb reverb;
     SpringReverb spring;
+    CleanBlend cleanBlend;
     Looper looper;
     float reverbSize = -1.0f, reverbMix = -1.0f;
     juce::dsp::Convolution convolution;

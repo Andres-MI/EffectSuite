@@ -90,6 +90,14 @@ APVTS::ParameterLayout EffectSuiteProcessor::createLayout()
     knob ("ampMaster", "Amp Master", 0.5f);
 
     layout.add (std::make_unique<Choice> (id ("ampEngine"), "Amp Engine", juce::StringArray { "Circuito", juce::String::fromUTF8 ("Clásico") }, 0));
+    // Mezcla limpia en paralelo alrededor del ampli y la pantalla
+    knob ("blendAmount", "Clean Blend", 0.0f);
+    layout.add (std::make_unique<Float> (id ("blendCrossover"), "Clean Blend Crossover", Range (80.0f, 250.0f, 1.0f), 150.0f,
+                                         juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+    layout.add (std::make_unique<Float> (id ("blendClean"), "Clean Blend Level", Range (-12.0f, 12.0f, 0.1f), 0.0f,
+                                         juce::AudioParameterFloatAttributes().withLabel ("dB")));
+    layout.add (std::make_unique<Bool> (id ("blendInvert"), "Clean Blend Phase Invert", false));
+
     layout.add (std::make_unique<Bool> (id ("cabOn"), "Cabinet On", true));
     layout.add (std::make_unique<Choice> (id ("cabModel"), "Cabinet Model",
                                           juce::StringArray (fx::GuitarChain::cabNames, fx::GuitarChain::numCabs), 0));
@@ -177,6 +185,10 @@ EffectSuiteProcessor::EffectSuiteProcessor()
     ampEngineParam = ref ("ampEngine");
     delayModelParam = ref ("delayModel");
 
+    int bl = 0;
+    for (auto* name : { "blendAmount", "blendCrossover", "blendClean", "blendInvert" })
+        blendParams[bl++] = ref (name);
+
     int bp = 0;
     for (auto* name : { "bpreOn", "bpreModel", "bpreDrive", "bpreBlend", "bpreBass", "bpreMid", "bpreMidFreq", "bpreTreble", "bpreLevel" })
         bpreParams[bp++] = ref (name);
@@ -248,6 +260,10 @@ fx::ChainParams EffectSuiteProcessor::readParams() const
 
     p.ampEngine       = (int) ampEngineParam->load();
     p.delayModel      = (int) delayModelParam->load();
+    p.blendAmount     = blendParams[0]->load();
+    p.blendCrossover  = blendParams[1]->load();
+    p.blendCleanDb    = blendParams[2]->load();
+    p.blendInvert     = blendParams[3]->load() > 0.5f;
     p.bpreOn          = bpreParams[0]->load() > 0.5f;
     p.bpreModel       = (int) bpreParams[1]->load();
     p.bpreDrive       = bpreParams[2]->load();
@@ -900,6 +916,12 @@ namespace
             { "Bajo: Previo moderno", "comp,bpre",
               { { "ampModel", 7 }, { "ampGain", 0.45f }, { "ampMaster", 0.45f }, { "ampTreble", 0.35f }, { "cabModel", 3 }, { "compSustain", 0.60f }, { "bpreModel", 1 }, { "bpreDrive", 0.55f },
                 { "bpreBlend", 0.55f }, { "bpreBass", 3.0f }, { "bpreMid", -3.0f }, { "bpreMidFreq", 500.0f }, { "bpreLevel", 0.60f } } },
+            { "Bajo: Metal con mezcla", "gate,comp",
+              { { "ampModel", 8 }, { "ampGain", 0.85f }, { "ampMid", 0.60f }, { "ampMaster", 0.30f }, { "cabModel", 3 }, { "gateThreshold", -60.0f }, { "compSustain", 0.45f },
+                { "blendAmount", 1.0f }, { "blendCrossover", 180.0f }, { "blendClean", -4.0f } } },
+            { "Bajo: Funk con pegada", "comp",
+              { { "ampModel", 15 }, { "ampGain", 0.45f }, { "ampTreble", 0.65f }, { "cabModel", 4 }, { "compSustain", 0.65f }, { "compAttack", 0.15f },
+                { "blendAmount", 0.6f }, { "blendCrossover", 120.0f } } },
             { "Bajo: Previo cálido", "bpre",
               { { "ampModel", 7 }, { "ampGain", 0.45f }, { "ampMaster", 0.45f }, { "cabModel", 4 }, { "bpreModel", 0 }, { "bpreDrive", 0.45f },
                 { "bpreBlend", 0.70f }, { "bpreBass", 2.0f }, { "bpreMidFreq", 800.0f }, { "bpreLevel", 0.40f } } },

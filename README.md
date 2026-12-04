@@ -17,6 +17,7 @@ Funciona como aplicación independiente y como plugin (VST3 en Windows y Mac, AU
 | Overdrive | Mid Boost, Blues, Transparent, Bass Drive, Asym Drive, Treble Boost | Circuito de diodos en la realimentación de un operacional, resuelto por Newton-Raphson en cada muestra |
 | Distorsión | Classic, Rodent, Metal, Bass Distortion, Orange, Swedish, Bass Modern | Circuito de recorte duro: operacional de alta ganancia y diodos a masa, resuelto igual |
 | Fuzz | Vintage, Octave, Bass Fuzz, Big Fuzz | Dos etapas de saturación asimétrica (modelo de comportamiento, no de circuito) |
+| Mezcla limpia en paralelo | | Graves limpios por debajo de un cruce Linkwitz-Riley (80–250 Hz) y el ampli por encima, con compensación de retraso e inversor de fase |
 | Previo de bajo | Cálido, Moderno | Saturación con mezcla de señal limpia (Blend) y ecualizador de graves, medios con frecuencia ajustable y agudos |
 | Amplificador de guitarra | Clean American, Tweed, Class A Chime, British Crunch, Plexi, Thick Crunch, Jazz Clean, Brit Clean 100, High Gain, Modern Lead, Rectified | Previo de varias etapas de válvula, control de tonos calculado desde el circuito real y etapa de potencia con sag |
 | Capturas neuronales | Cualquier archivo `.nam` | Carga capturas de amplis y pedales reales en formato Neural Amp Modeler; sustituyen al ampli modelado |
@@ -38,7 +39,7 @@ Orden de la señal: pedales de antes del ampli → amplificador → pantalla →
 
 ## Presets
 
-Hay 28 presets de fábrica (18 de guitarra y 10 de bajo) y se pueden guardar los propios, que se escriben como archivos `.espreset` en `Documentos/EffectSuite/Presets`. Un preset guarda pedales, ampli, pantalla, IR y captura; no cambia los ajustes del equipo (ganancia y canal de entrada, nivel de salida y calidad).
+Hay 30 presets de fábrica (18 de guitarra y 12 de bajo) y se pueden guardar los propios, que se escriben como archivos `.espreset` en `Documentos/EffectSuite/Presets`. Un preset guarda pedales, ampli, pantalla, IR y captura; no cambia los ajustes del equipo (ganancia y canal de entrada, nivel de salida y calidad).
 
 El procesado añade unas 4 muestras de latencia (0,1 ms). El resto de la latencia depende del driver y del tamaño de búfer de la interfaz de audio.
 

@@ -222,7 +222,13 @@ private:
         std::unique_ptr<juce::FileChooser> chooser;
         std::unique_ptr<ComboAttachment> cabModelAttachment;
         std::unique_ptr<ButtonAttachment> powerAttachment;
-        juce::Rectangle<int> grilleArea, panelArea, titleArea, lightArea;
+
+        // Mezcla limpia en paralelo (actúa después de la pantalla)
+        std::vector<std::unique_ptr<Knob>> blendKnobs;
+        juce::ToggleButton blendInvert;
+        std::unique_ptr<ButtonAttachment> blendInvertAttachment;    // after the button it references
+
+        juce::Rectangle<int> grilleArea, panelArea, titleArea, lightArea, blendArea, blendTitleArea;
     };
 
     /** Thin row of chips, one per block in signal order; lit when the block is on, click to toggle. */

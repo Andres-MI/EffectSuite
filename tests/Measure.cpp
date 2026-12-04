@@ -852,6 +852,85 @@ void testBassPreamp()
 }
 
 //==============================================================================
+void testCleanBlend()
+{
+    std::printf ("\n16. Mezcla limpia en paralelo\n");
+    const double fs = 48000.0;
+
+    // Sin ampli ni pantalla, el camino "del ampli" es la misma señal limpia retrasada por el sobremuestreo,
+    // así que las dos mitades del cruce deben sumar plano. (El retraso del sobremuestreo es de unas 5 muestras:
+    // aun sin compensarlo, el error a 250 Hz sería de centésimas de dB, así que esto no lo pone a prueba.)
+    {
+        auto response = [&] (bool invert, int quality, double& worst, double& atCross)
+        {
+            worst = 0.0;
+            atCross = 0.0;
+            for (double hz : { 30.0, 60.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0, 600.0, 1000.0, 3000.0 })
+            {
+                fx::GuitarChain chain;
+                chain.prepare (fs, 64);
+                auto p = cleanParams();
+                p.quality = quality;
+                p.blendAmount = 1.0f; p.blendCrossover = 250.0f; p.blendCleanDb = -9.0f; p.blendInvert = invert;  // -9 dB anula el ajuste interno
+                auto x = sine (hz, fs, 0.1, 96000);
+                runChain (chain, x, p);
+                double peak = 0.0;
+                for (size_t i = 48000; i < x.size(); ++i) peak = std::max (peak, (double) std::abs (x[i]));
+                const double level = dB (peak / 0.1);
+                worst = std::max (worst, std::abs (level));
+                if (hz == 250.0) atCross = level;
+            }
+        };
+
+        double worst8x = 0.0, cross8x = 0.0, worstInv = 0.0, crossInv = 0.0;
+        response (false, 2, worst8x, cross8x);
+        response (true, 2, worstInv, crossInv);
+        std::printf ("   cruce a 250 Hz, calidad Alta: desviación máxima %.2f dB; con la fase invertida, %.1f dB en el cruce\n", worst8x, crossInv);
+        check (worst8x < 0.5, "las dos mitades del cruce Linkwitz-Riley suman plano");
+        check (crossInv < -20.0, "con la fase invertida se cancelan en el cruce, como debe ser");
+    }
+
+    // Con Blend a cero el sonido no cambia
+    {
+        auto p = cleanParams();
+        p.ampOn = true; p.ampModel = 8; p.cabOn = true; p.cabModel = 3;
+        auto a = sine (82.0, fs, 0.2, 48000), b = a;
+        fx::GuitarChain c1, c2;
+        c1.prepare (fs, 64); c2.prepare (fs, 64);
+        runChain (c1, a, p);
+        p.blendCrossover = 200.0f; p.blendInvert = true;       // ajustes que no deben notarse con Blend a 0
+        runChain (c2, b, p);
+        double diff = 0.0;
+        for (size_t i = 0; i < a.size(); ++i) diff = std::max (diff, (double) std::abs (a[i] - b[i]));
+        check (diff < 1e-6, "con Blend a cero la mezcla no cambia nada");
+    }
+
+    // Bajo distorsionado: con la mezcla, un Mi grave conserva la fundamental limpia
+    {
+        const int order = 15, n = 1 << order, bin = (int) std::lround (41.2 * n / fs);
+        auto measure = [&] (float blendAmount, double& fundamentalDb, double& thd)
+        {
+            fx::GuitarChain chain;
+            chain.prepare (fs, 64);
+            auto p = cleanParams();
+            p.ampOn = true; p.ampModel = 8; p.ampGain = 0.9f; p.cabOn = true; p.cabModel = 3;
+            p.blendAmount = blendAmount; p.blendCrossover = 150.0f;
+            auto x = sine (bin * fs / n, fs, 0.2, (size_t) (2 * n));
+            runChain (chain, x, p);
+            const auto spec = powerSpectrum (x.data() + n, order);
+            fundamentalDb = 10.0 * std::log10 (spec[(size_t) bin]);
+            thd = thdOf (spec, bin);
+        };
+        double f0, t0, f1, t1;
+        measure (0.0f, f0, t0);
+        measure (1.0f, f1, t1);
+        std::printf ("   Bass Rock saturado, Mi grave: sin mezcla fundamental %.1f dB y THD %.0f %%; con mezcla %.1f dB y THD %.0f %%\n",
+                     f0, 100.0 * t0, f1, 100.0 * t1);
+        check (f1 > f0 + 3.0 && t1 < t0, "con la mezcla el bajo saturado recupera la fundamental y pierde distorsión en graves");
+    }
+}
+
+//==============================================================================
 /** Nivel en dB de un tono (bin exacto) a la salida de la cadena. */
 double toneLevel (const fx::ChainParams& p, int bin, double amp = 0.1)
 {
@@ -1425,6 +1504,7 @@ int main (int argc, char** argv)
     testRobustness();
     testSecondBatch();
     testBassPreamp();
+    testCleanBlend();
 
     if (argc == 3 && juce::String (argv[1]) == "--render")
         renderDemos (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])));
