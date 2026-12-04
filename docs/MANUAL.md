@@ -31,7 +31,7 @@ EffectSuite reproduce en tiempo real una cadena de señal completa:
 pedales de antes del ampli -> amplificador -> pantalla -> pedales de después del ampli
 ```
 
-Incluye 16 pedales (entre ellos un looper y un previo de bajo), 16 amplificadores (11 de guitarra y 5 de bajo), 5 pantallas, carga de respuestas a impulso propias, carga de capturas neuronales `.nam`, un afinador, un grabador de tomas con metrónomo y 26 presets de fábrica.
+Incluye 17 pedales (entre ellos un looper, un previo de bajo y un pedal de captura), 16 amplificadores (11 de guitarra y 5 de bajo), 5 pantallas, carga de respuestas a impulso propias, carga de capturas neuronales `.nam`, un afinador, un grabador de tomas con metrónomo y 26 presets de fábrica.
 
 ### Qué necesitas
 
@@ -462,6 +462,23 @@ Un previo de bajo en formato pedal: satura, mezcla con la señal limpia y ecuali
 Consejo: en Moderno, empieza con **Blend** a la mitad y sube **Drive** hasta que el gruñido se oiga sin que desaparezca la definición; bajar un poco los medios en 400–500 Hz limpia el sonido.
 
 Si prefieres el previo como ampli, el modelo de ampli **Bass DI** es la versión equivalente sin pedal.
+
+#### Captura
+
+Carga una captura de Neural Amp Modeler (`.nam`) de un pedal o de un previo, independiente de la captura del ampli. Así puedes encadenar, por ejemplo, la captura de un overdrive delante de un ampli de alta ganancia, o la de un previo de bajo delante de cualquier ampli.
+
+| Control | Qué hace |
+|---|---|
+| **Cargar…** | Elige el archivo `.nam`. En TONE3000 busca capturas de tipo pedal o preamp; las de tipo amp o full rig ya incluyen el ampli. |
+| **Quitar** | Descarga la captura. Sin captura, el pedal deja pasar el sonido sin tocarlo. |
+| **Input** | Nivel que entra a la captura, de -20 a +20 dB. Las capturas de pedal reaccionan al nivel como el pedal real: más entrada, más saturación. |
+| **Level** | Volumen de salida, de -20 a +20 dB. |
+
+A diferencia de la captura del ampli, aquí no se iguala el volumen: la captura conserva la ganancia del pedal original, para que un overdrive siga empujando al ampli como el de verdad.
+
+Solo gasta CPU mientras está encendido y con una captura cargada. Con una captura también en el ampli el consumo se suma; si ves el aviso **Dos capturas: vigila la CPU** en un equipo justo, usa capturas lite o feather o baja la **Calidad**.
+
+La ruta de la captura se guarda con el proyecto y con tus presets; si mueves o borras el archivo, el pedal queda vacío al cargarlo.
 
 ### 6.2 Después del ampli
 
@@ -938,7 +955,7 @@ Comprueba que el wah está **encendido**, en modo **Manual**, y que tu dispositi
 ## 15. Limitaciones conocidas
 
 - **El octavador es monofónico.** Solo funciona bien con notas sueltas. Con acordes o varias cuerdas a la vez, el resultado no es fiable.
-- **Los pedales no pueden cruzar al otro lado del ampli.** Los nueve de antes (Puerta, Wah, Compresor, Octavador, Phaser, Overdrive, Distorsión, Fuzz) siempre van antes del ampli, y los siete de después (Ecualizador, Flanger, Chorus, Tremolo, Delay, Reverb, Looper) siempre después. Solo puedes reordenarlos dentro de su fila. Por la misma razón, no hay lazo de efectos con el ampli ni se puede poner, por ejemplo, un chorus antes del ampli.
+- **Los pedales no pueden cruzar al otro lado del ampli.** Los diez de antes (Puerta, Wah, Compresor, Octavador, Phaser, Overdrive, Distorsión, Fuzz) siempre van antes del ampli, y los siete de después (Ecualizador, Flanger, Chorus, Tremolo, Delay, Reverb, Looper) siempre después. Solo puedes reordenarlos dentro de su fila. Por la misma razón, no hay lazo de efectos con el ampli ni se puede poner, por ejemplo, un chorus antes del ampli.
 - **Cada tipo de pedal solo existe una vez** en la pedalera.
 - **El fuzz es un modelo de comportamiento**, no una simulación de un circuito concreto, a diferencia del overdrive y la distorsión.
 - **Los instaladores no están firmados**, por eso Windows y macOS muestran avisos la primera vez.

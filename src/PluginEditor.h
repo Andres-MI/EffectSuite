@@ -126,18 +126,22 @@ private:
         bool updateLooper();
         bool isLooper() const noexcept { return looper; }
 
+        /** Capture mode: refreshes the name, the remove button and the two-captures warning from the processor. */
+        void updateCapture();
+
         const juce::String& getId() const noexcept       { return id; }
         const juce::String& getChipText() const noexcept { return chipText; }
         const juce::String& getName() const noexcept     { return name; }
         juce::Button& getSwitch() noexcept      { return footSwitch; }
         juce::Colour getColour() const noexcept { return colour; }
         /** Ancho relativo en la fila: los pedales con muchos potenciómetros son más anchos. */
-        float getWidthFactor() const noexcept   { return (! sliders && ! looper && knobs.size() > 4) ? 1.6f : 1.0f; }
+        float getWidthFactor() const noexcept   { return capture ? 1.4f : ((! sliders && ! looper && knobs.size() > 4) ? 1.6f : 1.0f); }
 
         float scale = 1.0f;
 
     private:
         void refresh();
+        void chooseCapture();
 
         EffectSuiteEditor& editor;
         juce::String name, id, chipText;
@@ -152,6 +156,13 @@ private:
         float shownLooperPos = -1.0f;
         juce::TextButton stopButton { "Parar" }, clearButton { "Borrar" };
         juce::Rectangle<int> statusArea, barArea, lengthArea;
+
+        // Capture mode (a second .nam slot among the pre-amp pedals)
+        bool capture = false, warnRow = false;
+        juce::String shownCaptureKey;
+        juce::TextButton loadButton { juce::CharPointer_UTF8 ("Cargar\xe2\x80\xa6") }, quitButton { "Quitar" };
+        juce::Label captureLabel, warnLabel;
+        std::unique_ptr<juce::FileChooser> chooser;
 
         std::vector<std::unique_ptr<Knob>> knobs;
         juce::ComboBox combo;

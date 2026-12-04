@@ -20,6 +20,7 @@ Funciona como aplicación independiente y como plugin (VST3 en Windows y Mac, AU
 | Mezcla limpia en paralelo | | Graves limpios por debajo de un cruce Linkwitz-Riley (80–250 Hz) y el ampli por encima, con compensación de retraso e inversor de fase |
 | Previo de bajo | Cálido, Moderno | Saturación con mezcla de señal limpia (Blend) y ecualizador de graves, medios con frecuencia ajustable y agudos |
 | Amplificador de guitarra | Clean American, Tweed, Class A Chime, British Crunch, Plexi, Thick Crunch, Jazz Clean, Brit Clean 100, High Gain, Modern Lead, Rectified | Previo de varias etapas de válvula, control de tonos calculado desde el circuito real y etapa de potencia con sag |
+| Pedal de captura | Cualquier archivo `.nam` | Segunda captura, de pedal o previo, colocable entre los pedales de antes del ampli; conserva su ganancia propia |
 | Capturas neuronales | Cualquier archivo `.nam` | Carga capturas de amplis y pedales reales en formato Neural Amp Modeler; sustituyen al ampli modelado |
 | Amplificador de bajo | Bass Tube, Bass Clean, Bass Rock, Bass Studio, Bass DI | Igual, con respuesta extendida en graves |
 | Pantalla | Guitar 4x12, Guitar 2x12 Open, Guitar 1x12, Bass 8x10, Bass 1x15 | Pantallas integradas por filtros, o carga de respuestas a impulso propias (WAV/AIFF) sin latencia |

@@ -11,10 +11,15 @@ juce::String knobCaption (const juce::String& full, int cellWidth)
     static const std::pair<const char*, const char*> shorts[] = {
         { "Feedback", "Fdbk" }, { "Sustain", "Sust" }, { "Attack", "Atk" }, { "Resonance", "Res" },
         { "Position", "Pos" }, { "Threshold", "Thr" }, { "Depth", "Depth" } };
+    juce::String shortened = full;
     for (auto& s : shorts)
         if (full == s.first)
-            return s.second;
-    return full;
+            shortened = s.second;
+
+    // Very narrow cells (many pedals at the minimum size): three letters are all that fits
+    if (cellWidth < 26 && shortened.length() > 3)
+        shortened = shortened.substring (0, 3);
+    return shortened;
 }
 
 const juce::Colour bgColour      { 0xff14161a };
@@ -114,6 +119,7 @@ struct EffectSuiteEditor::PedalDef
     std::vector<KnobDef> knobs;
     bool sliders = false;       // vertical sliders (graphic EQ) instead of knobs
     bool looper = false;        // looper layout and behaviour
+    bool capture = false;       // pedal-capture layout (second .nam slot)
 };
 
 //==============================================================================
@@ -442,7 +448,7 @@ void EffectSuiteEditor::AddTile::paint (juce::Graphics& g)
 //==============================================================================
 EffectSuiteEditor::Stompbox::Stompbox (EffectSuiteEditor& e, const PedalDef& def)
     : editor (e), name (juce::CharPointer_UTF8 (def.name)),
-      id (juce::String (def.onParamId).dropLastCharacters (2)), chipText (def.chip), colour (def.colour), sliders (def.sliders), looper (def.looper)
+      id (juce::String (def.onParamId).dropLastCharacters (2)), chipText (def.chip), colour (def.colour), sliders (def.sliders), looper (def.looper), capture (def.capture)
 {
     for (auto& k : def.knobs)
         knobs.push_back (editor.createKnob (*this, k.label, k.paramId, k.style, sliders));
@@ -465,6 +471,28 @@ EffectSuiteEditor::Stompbox::Stompbox (EffectSuiteEditor& e, const PedalDef& def
     removeButton.onClick = [this] { editor.removeFromBoard (id); };
     addAndMakeVisible (removeButton);
 
+    if (capture)
+    {
+        loadButton.setTooltip (juce::String::fromUTF8 ("Captura de un pedal o previo (.nam). Busca en TONE3000 capturas de tipo pedal o preamp; las versiones lite o feather gastan menos CPU."));
+        loadButton.onClick = [this] { chooseCapture(); };
+        quitButton.setTooltip ("Quitar la captura");
+        quitButton.onClick = [this] { editor.processor.clearPedalCapture(); updateCapture(); };
+        captureLabel.setJustificationType (juce::Justification::centred);
+        captureLabel.setMinimumHorizontalScale (0.6f);
+        captureLabel.setBorderSize ({});
+        warnLabel.setText (juce::String::fromUTF8 ("Dos capturas: vigila la CPU"), juce::dontSendNotification);
+        warnLabel.setJustificationType (juce::Justification::centred);
+        warnLabel.setMinimumHorizontalScale (0.5f);
+        warnLabel.setBorderSize ({});
+        warnLabel.setColour (juce::Label::textColourId, accentColour);
+        warnLabel.setTooltip (warnLabel.getText());
+        warnLabel.setVisible (false);
+        addAndMakeVisible (loadButton);
+        addAndMakeVisible (quitButton);
+        addAndMakeVisible (captureLabel);
+        addAndMakeVisible (warnLabel);
+    }
+
     if (looper)
     {
         // Not an on/off pedal: it is "on" while it is on the board
@@ -486,6 +514,7 @@ EffectSuiteEditor::Stompbox::Stompbox (EffectSuiteEditor& e, const PedalDef& def
 
     lastOn = footSwitch.getToggleState();
     refresh();
+    updateCapture();
 
     // Fires for clicks, automation and state restore alike (the attachment toggles the button)
     footSwitch.onStateChange = [this]
@@ -494,9 +523,57 @@ EffectSuiteEditor::Stompbox::Stompbox (EffectSuiteEditor& e, const PedalDef& def
         {
             lastOn = footSwitch.getToggleState();
             refresh();
+            updateCapture();
             editor.blockStateChanged();
         }
     };
+}
+
+void EffectSuiteEditor::Stompbox::chooseCapture()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Seleccionar captura Neural Amp Modeler",
+                                                   juce::File::getSpecialLocation (juce::File::userHomeDirectory),
+                                                   "*.nam");
+    juce::Component::SafePointer<Stompbox> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe] (const juce::FileChooser& fc)
+    {
+        if (safe == nullptr)
+            return;
+        const auto f = fc.getResult();
+        if (f != juce::File())
+        {
+            const auto error = safe->editor.processor.loadPedalCapture (f);
+            if (error.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                        "No se pudo cargar la captura", error);
+        }
+        safe->updateCapture();
+    });
+}
+
+void EffectSuiteEditor::Stompbox::updateCapture()
+{
+    if (! capture)
+        return;
+
+    const auto captureName = editor.processor.getPedalCaptureName();
+    const bool loaded = captureName.isNotEmpty();
+    const bool ampLoaded = editor.processor.getNeuralModelName().isNotEmpty();
+    const bool warn = loaded && footSwitch.getToggleState() && ampLoaded;
+
+    const auto key = captureName + (warn ? "|1" : "|0") + (warnRow ? "|1" : "|0");
+    if (key == shownCaptureKey)
+        return;
+    shownCaptureKey = key;
+
+    captureLabel.setText (loaded ? captureName : juce::String ("Sin captura"), juce::dontSendNotification);
+    captureLabel.setColour (juce::Label::textColourId,
+                            warn && ! warnRow ? accentColour : (loaded ? contrastFor (colour) : contrastFor (colour).withAlpha (0.5f)));
+    captureLabel.setTooltip (loaded ? captureName + (warn && ! warnRow ? juce::String::fromUTF8 ("\nDos capturas: vigila la CPU") : juce::String())
+                                    : juce::String::fromUTF8 ("Sin captura: el pedal deja pasar el sonido sin cambios"));
+    warnLabel.setVisible (warn && warnRow);
+    quitButton.setEnabled (loaded);
 }
 
 bool EffectSuiteEditor::Stompbox::updateLooper()
@@ -698,6 +775,44 @@ void EffectSuiteEditor::Stompbox::resized()
     nameArea = r.removeFromBottom (juce::roundToInt (24 * s));
     r.removeFromBottom (juce::roundToInt (4 * s));
     controlsArea = r;
+
+    if (capture)
+    {
+        const int bh = juce::jmax (12, juce::jmin (juce::roundToInt (24 * s), r.getHeight() / 3));
+        auto row = r.removeFromTop (bh);
+        loadButton.setBounds (row.removeFromLeft (row.getWidth() * 55 / 100));
+        row.removeFromLeft (juce::roundToInt (2 * s));
+        quitButton.setBounds (row);
+        r.removeFromTop (juce::roundToInt (2 * s));
+
+        const int lh = juce::roundToInt (smallFont (11.0f, s) + 3.0f);
+        captureLabel.setBounds (r.removeFromTop (lh));
+        captureLabel.setFont (juce::FontOptions (smallFont (11.0f, s), juce::Font::bold));
+
+        const int labelH = juce::roundToInt (smallFont (11.5f, s) + 3.0f);
+        warnRow = r.getHeight() >= lh + labelH + 30;
+        if (warnRow)
+        {
+            warnLabel.setBounds (r.removeFromTop (lh));
+            warnLabel.setFont (juce::FontOptions (smallFont (10.5f, s)));
+        }
+        else
+            warnLabel.setBounds ({});
+
+        const int half = r.getWidth() / 2;
+        const bool showLabel = r.getHeight() >= labelH + 22;
+        for (size_t i = 0; i < knobs.size(); ++i)
+        {
+            auto& k = *knobs[i];
+            k.label.setVisible (showLabel);
+            k.slider.setTooltip (k.fullText);
+            placeKnob (k, i == 0 ? r.removeFromLeft (half) : r, showLabel ? labelH : 0, smallFont (11.5f, s),
+                       juce::roundToInt (60 * s));
+        }
+
+        updateCapture();
+        return;
+    }
 
     if (looper)
     {
@@ -1294,6 +1409,7 @@ EffectSuiteEditor::EffectSuiteEditor (EffectSuiteProcessor& p)
         { "PREVIO BAJO", "B-PRE", 0xff2b6f63, "bpreOn",  "bpreModel", { { "Drive", "bpreDrive" }, { "Blend", "bpreBlend" }, { "Level", "bpreLevel" },
                                                                        { "Bass", "bpreBass", dB }, { "Mid", "bpreMid", dB }, { "Freq", "bpreMidFreq", hz },
                                                                        { "Treble", "bpreTreble", dB } } },
+        { "CAPTURA",   "CAP",    0xff3d4278, "capOn",    nullptr,     { { "Input", "capInput", dB }, { "Level", "capLevel", dB } }, false, false, true },
     };
     const PedalDef post[] = {
         { "ECUALIZADOR", "EQ",    0xffddd2ae, "eqOn",      nullptr, { { "100", "eq100", dB }, { "200", "eq200", dB }, { "400", "eq400", dB }, { "800", "eq800", dB }, { "1.6k", "eq1k6", dB }, { "3.2k", "eq3k2", dB }, { "6.4k", "eq6k4", dB } }, true },
@@ -2019,6 +2135,9 @@ void EffectSuiteEditor::timerCallback()
     }
 
     updateRecordingUi (false);
+
+    if (auto* capturePedal = findPedal ("cap"); capturePedal != nullptr && capturePedal->isVisible())
+        capturePedal->updateCapture();
 
     if (auto* looperPedal = findPedal ("looper"); looperPedal != nullptr && looperPedal->isVisible())
         if (looperPedal->updateLooper() && flow != nullptr)
