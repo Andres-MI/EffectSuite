@@ -47,11 +47,19 @@ public:
         bool resampled = false;            // true si se remuestrea porque el audio va a otra frecuencia
     };
 
-    NeuralAmp();
+    /** asPedal: modo pedal. No iguala la sonoridad de la captura (un overdrive tiene que seguir empujando
+        al ampli) y funciona dentro del tramo sobremuestreado: setStreamRate() le dice a qué frecuencia le
+        llega la señal, y convierte siempre a la de la captura y de vuelta. */
+    explicit NeuralAmp (bool asPedal = false);
     ~NeuralAmp();
 
-    /** Llamar antes de procesar y cada vez que cambie la frecuencia o el tamaño de bloque. */
-    void prepare (double sampleRate, int maxBlockSize);
+    /** Llamar antes de procesar y cada vez que cambie la frecuencia o el tamaño de bloque.
+        maxStreamFactor: en modo pedal, cuántas veces más rápida que sampleRate puede llegar la señal (sobremuestreo). */
+    void prepare (double sampleRate, int maxBlockSize, int maxStreamFactor = 1);
+
+    /** Modo pedal, hilo de audio: frecuencia a la que llega la señal (sampleRate por el sobremuestreo).
+        No reserva memoria; si se está cargando una captura, se aplica en el bloque siguiente. */
+    void setStreamRate (double rate) noexcept { wantedStreamRate = rate; }
 
     /** Carga una captura. No llamar desde el hilo de audio. */
     LoadResult load (const std::string& path);
@@ -83,7 +91,7 @@ private:
         double modelRate = 0.0;
         int modelBlock = 0;
     };
-    static Setup setupFor (nam::DSP&, double sampleRate, int maxBlockSize);
+    static Setup setupFor (nam::DSP&, double sampleRate, int maxBlockSize, bool alwaysResample);
     void applySetup (const Setup&);
 
     std::unique_ptr<nam::DSP> model;
@@ -96,5 +104,10 @@ private:
     float outputGain = 1.0f;
     double fs = 48000.0;
     int maxBlock = 512;
+
+    const bool pedal;
+    int maxFactor = 1;
+    double modelRate = 48000.0, streamRate = 48000.0;
+    std::atomic<double> wantedStreamRate { 48000.0 };
 };
 }

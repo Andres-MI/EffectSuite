@@ -87,15 +87,15 @@ int StreamResampler::process (const float* in, int numIn, float* out, int maxOut
 }
 
 //==============================================================================
-NeuralAmp::NeuralAmp() = default;
+NeuralAmp::NeuralAmp (bool asPedal) : pedal (asPedal) {}
 NeuralAmp::~NeuralAmp() = default;
 
-NeuralAmp::Setup NeuralAmp::setupFor (nam::DSP& dsp, double sampleRate, int maxBlockSize)
+NeuralAmp::Setup NeuralAmp::setupFor (nam::DSP& dsp, double sampleRate, int maxBlockSize, bool alwaysResample)
 {
     Setup setup;
     // Las capturas antiguas no indican su frecuencia: por convenio del formato son de 48 kHz
     const double expected = dsp.GetExpectedSampleRate() > 0.0 ? dsp.GetExpectedSampleRate() : 48000.0;
-    setup.resample = std::abs (expected - sampleRate) > 1.0 && ! dsp.SupportsArbitrarySampleRate();
+    setup.resample = alwaysResample || (std::abs (expected - sampleRate) > 1.0 && ! dsp.SupportsArbitrarySampleRate());
     setup.modelRate = setup.resample ? expected : sampleRate;
     setup.modelBlock = setup.resample ? (int) std::ceil (maxBlockSize * expected / sampleRate) + 16 : maxBlockSize;
     dsp.Reset (setup.modelRate, setup.modelBlock);
@@ -105,31 +105,37 @@ NeuralAmp::Setup NeuralAmp::setupFor (nam::DSP& dsp, double sampleRate, int maxB
 /** Con el cerrojo tomado. */
 void NeuralAmp::applySetup (const Setup& setup)
 {
+    // En modo pedal la señal llega sobremuestreada: los búferes del lado del audio caben el bloque más largo
+    const int hostBlock = maxBlock * maxFactor;
     resampling = setup.resample;
-    scratch.assign ((size_t) std::max (maxBlock, setup.modelBlock), 0.0f);
+    modelRate = setup.modelRate;
+    streamRate = pedal ? wantedStreamRate.load() : fs;
+    scratch.assign ((size_t) std::max (hostBlock, setup.modelBlock), 0.0f);
     toModel.assign ((size_t) setup.modelBlock, 0.0f);
-    fromModel.assign ((size_t) maxBlock + 64, 0.0f);
-    fifo.assign ((size_t) (2 * maxBlock + 256), 0.0f);
-    up.prepare (fs, setup.modelRate);
-    down.prepare (setup.modelRate, fs);
+    fromModel.assign ((size_t) hostBlock + 64, 0.0f);
+    fifo.assign ((size_t) (2 * hostBlock + 256), 0.0f);
+    up.prepare (streamRate, setup.modelRate);
+    down.prepare (setup.modelRate, streamRate);
 
     // Unas muestras de colchón: cada bloque puede producir una muestra más o menos de las que se piden
     fifoRead = 0;
     fifoCount = resampling ? 8 : 0;
 }
 
-void NeuralAmp::prepare (double sampleRate, int maxBlockSize)
+void NeuralAmp::prepare (double sampleRate, int maxBlockSize, int maxStreamFactor)
 {
     lock.enter();
     fs = sampleRate;
     maxBlock = maxBlockSize;
+    maxFactor = pedal ? (maxStreamFactor < 1 ? 1 : maxStreamFactor) : 1;
+    if (! pedal) wantedStreamRate.store (fs);
     Setup setup;
     setup.modelRate = fs;
     setup.modelBlock = maxBlock;
 
     if (model != nullptr)
     {
-        try { setup = setupFor (*model, fs, maxBlock); }
+        try { setup = setupFor (*model, fs, maxBlock, pedal); }
         catch (...) { model.reset(); loaded.store (false); }
     }
 
@@ -165,7 +171,7 @@ NeuralAmp::LoadResult NeuralAmp::load (const std::string& path)
             throw std::runtime_error ("la captura declara una frecuencia de muestreo no válida");
 
         result.modelSampleRate = fresh->GetExpectedSampleRate() > 0.0 ? fresh->GetExpectedSampleRate() : 48000.0;
-        setup = setupFor (*fresh, rate, block);
+        setup = setupFor (*fresh, rate, block, pedal);
     }
     catch (const std::exception& e)
     {
@@ -178,14 +184,14 @@ NeuralAmp::LoadResult NeuralAmp::load (const std::string& path)
         return result;
     }
 
-    const float gain = gainFor (*fresh);
+    const float gain = pedal ? 1.0f : gainFor (*fresh);     // un pedal conserva su ganancia propia
 
     lock.enter();
 
     if (rate != fs || block != maxBlock)
     {
         // El audio se ha vuelto a preparar mientras se cargaba: se ajusta a lo actual
-        try { setup = setupFor (*fresh, fs, maxBlock); }
+        try { setup = setupFor (*fresh, fs, maxBlock, pedal); }
         catch (...) { lock.exit(); result.error = "no se pudo preparar la captura"; return result; }
     }
 
@@ -215,7 +221,24 @@ void NeuralAmp::process (float* data, int numSamples) noexcept
     if (! lock.tryEnter())
         return;
 
-    if (model != nullptr && numSamples <= maxBlock)
+    // Modo pedal: si ha cambiado la frecuencia a la que llega la señal (otra calidad), se reajustan los
+    // conversores. Solo cambian coeficientes, así que no reserva memoria.
+    if (pedal)
+    {
+        const double wanted = wantedStreamRate.load (std::memory_order_relaxed);
+
+        if (wanted != streamRate && wanted > 0.0)
+        {
+            streamRate = wanted;
+            up.prepare (streamRate, modelRate);
+            down.prepare (modelRate, streamRate);
+            std::fill (fifo.begin(), fifo.end(), 0.0f);
+            fifoRead = 0;
+            fifoCount = 8;
+        }
+    }
+
+    if (model != nullptr && numSamples <= maxBlock * maxFactor)
     {
         if (! resampling)
         {

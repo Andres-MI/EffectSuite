@@ -69,6 +69,12 @@ APVTS::ParameterLayout EffectSuiteProcessor::createLayout()
     knob ("fuzzTone", "Fuzz Tone", 0.5f);
     knob ("fuzzLevel", "Fuzz Level", 0.5f);
 
+    layout.add (std::make_unique<Bool> (id ("capOn"), "Capture Pedal On", false));
+    layout.add (std::make_unique<Float> (id ("capInput"), "Capture Pedal Input", Range (-20.0f, 20.0f, 0.1f), 0.0f,
+                                         juce::AudioParameterFloatAttributes().withLabel ("dB")));
+    layout.add (std::make_unique<Float> (id ("capLevel"), "Capture Pedal Level", Range (-20.0f, 20.0f, 0.1f), 0.0f,
+                                         juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
     layout.add (std::make_unique<Bool> (id ("bpreOn"), "Bass Preamp On", false));
     layout.add (std::make_unique<Choice> (id ("bpreModel"), "Bass Preamp Model", juce::StringArray { juce::String::fromUTF8 ("Cálido"), "Moderno" }, 0));
     knob ("bpreDrive", "Bass Preamp Drive", 0.4f);
@@ -185,6 +191,10 @@ EffectSuiteProcessor::EffectSuiteProcessor()
     ampEngineParam = ref ("ampEngine");
     delayModelParam = ref ("delayModel");
 
+    int cp = 0;
+    for (auto* name : { "capOn", "capInput", "capLevel" })
+        capParams[cp++] = ref (name);
+
     int bl = 0;
     for (auto* name : { "blendAmount", "blendCrossover", "blendClean", "blendInvert" })
         blendParams[bl++] = ref (name);
@@ -260,6 +270,9 @@ fx::ChainParams EffectSuiteProcessor::readParams() const
 
     p.ampEngine       = (int) ampEngineParam->load();
     p.delayModel      = (int) delayModelParam->load();
+    p.capOn           = capParams[0]->load() > 0.5f;
+    p.capInputDb      = capParams[1]->load();
+    p.capLevelDb      = capParams[2]->load();
     p.blendAmount     = blendParams[0]->load();
     p.blendCrossover  = blendParams[1]->load();
     p.blendCleanDb    = blendParams[2]->load();
@@ -574,7 +587,7 @@ juce::String EffectSuiteProcessor::getImpulseResponseName() const
 
 const juce::StringArray& EffectSuiteProcessor::getAllPedalIds()
 {
-    static const juce::StringArray ids { "gate", "wah", "comp", "oct", "phaser", "od", "dist", "fuzz", "bpre",
+    static const juce::StringArray ids { "gate", "wah", "comp", "oct", "phaser", "od", "dist", "fuzz", "bpre", "cap",
                                          "eq", "flanger", "chorus", "trem", "delay", "reverb", "looper" };
     return ids;
 }
@@ -729,6 +742,34 @@ juce::String EffectSuiteProcessor::getNeuralModelName() const
     return namFile == juce::File() ? juce::String() : namFile.getFileNameWithoutExtension();
 }
 
+juce::String EffectSuiteProcessor::loadPedalCapture (const juce::File& file)
+{
+    if (! file.existsAsFile())
+        return "No se encuentra el archivo";
+
+    const auto result = chain.loadPedalCapture (file.getFullPathName().toStdString());
+
+    if (! result.ok)
+        return juce::String::fromUTF8 (result.error.c_str());
+
+    const juce::ScopedLock lock (stateLock);
+    pedalNamFile = file;
+    return {};
+}
+
+void EffectSuiteProcessor::clearPedalCapture()
+{
+    chain.clearPedalCapture();
+    const juce::ScopedLock lock (stateLock);
+    pedalNamFile = juce::File();
+}
+
+juce::String EffectSuiteProcessor::getPedalCaptureName() const
+{
+    const juce::ScopedLock lock (stateLock);
+    return pedalNamFile == juce::File() ? juce::String() : pedalNamFile.getFileNameWithoutExtension();
+}
+
 juce::String EffectSuiteProcessor::getNeuralModelNote() const
 {
     // Las capturas se remuestrean a la frecuencia del audio, así que ya no hay nada que avisar
@@ -755,6 +796,7 @@ void EffectSuiteProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto state = apvts.copyState();
     state.setProperty ("irFile", irFile.getFullPathName(), nullptr);
     state.setProperty ("namFile", namFile.getFullPathName(), nullptr);
+    state.setProperty ("pedalNamFile", pedalNamFile.getFullPathName(), nullptr);
 
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
@@ -807,6 +849,7 @@ void EffectSuiteProcessor::applyState (const juce::ValueTree& source, bool keepR
 
     const juce::String path = state.getProperty ("irFile").toString();
     const juce::String namPath = state.getProperty ("namFile").toString();
+    const juce::String pedalNamPath = state.getProperty ("pedalNamFile").toString();
 
     resetSoundToDefaults();
 
@@ -834,6 +877,9 @@ void EffectSuiteProcessor::applyState (const juce::ValueTree& source, bool keepR
 
     if (namPath.isEmpty() || ! juce::File::isAbsolutePath (namPath) || loadNeuralModel (juce::File (namPath)).isNotEmpty())
         clearNeuralModel();
+
+    if (pedalNamPath.isEmpty() || ! juce::File::isAbsolutePath (pedalNamPath) || loadPedalCapture (juce::File (pedalNamPath)).isNotEmpty())
+        clearPedalCapture();
 }
 
 //==============================================================================
@@ -947,6 +993,7 @@ bool EffectSuiteProcessor::loadFactoryPreset (const juce::String& name)
         resetSoundToDefaults();
         clearImpulseResponse();
         clearNeuralModel();
+        clearPedalCapture();
 
         juce::StringArray board;
         board.addTokens (preset.board, ",", "");
@@ -1009,6 +1056,7 @@ bool EffectSuiteProcessor::saveUserPreset (const juce::String& name)
     auto state = apvts.copyState();
     state.setProperty ("irFile", irFile.getFullPathName(), nullptr);
     state.setProperty ("namFile", namFile.getFullPathName(), nullptr);
+    state.setProperty ("pedalNamFile", pedalNamFile.getFullPathName(), nullptr);
 
     if (auto xml = state.createXml())
         return xml->writeTo (file);

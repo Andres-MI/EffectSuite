@@ -310,6 +310,22 @@ void testHostBehaviour()
     check (restored.getNeuralModelName() == "wavenet_a1_standard", "la captura se recupera al recargar el proyecto");
     check (withCapture.loadNeuralModel (juce::File ("/no/existe.nam")).isNotEmpty(), "una captura inexistente devuelve un error");
 
+    // Pedal de captura: se guarda con el proyecto y un preset de fábrica lo quita
+    {
+        EffectSuiteProcessor a;
+        a.setOnBoard ("cap", true);
+        set (a, "capOn", 1); set (a, "capInput", 3.0f);
+        const auto error = a.loadPedalCapture (capture);
+        const auto block = save (a);
+        EffectSuiteProcessor b;
+        b.setStateInformation (block.getData(), (int) block.getSize());
+        check (error.isEmpty() && b.getPedalCaptureName() == "wavenet_a1_standard" && b.isOnBoard ("cap")
+               && std::abs (value (b, "capInput") - 3.0f) < 0.01f && render (b).finite,
+               "el pedal de captura y sus ajustes se recuperan al recargar el proyecto");
+        b.loadFactoryPreset (EffectSuiteProcessor::getFactoryPresetNames()[0]);
+        check (b.getPedalCaptureName().isEmpty(), "un preset de fábrica quita la captura de pedal");
+    }
+
     // MIDI: pedal de expresión para el wah y cambio de preset
     EffectSuiteProcessor midiPlugin;
     midiPlugin.setUserPresetFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("effectsuite_test_empty"));

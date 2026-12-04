@@ -61,13 +61,19 @@ public:
     void clearNeuralModel();
     /** Nombre del archivo de la captura cargada, o cadena vacía si se usa el ampli modelado. */
     juce::String getNeuralModelName() const;
+    /** Pedal de captura antes del ampli. Devuelve una cadena vacía si se cargó, o el motivo del error. Hilo de mensajes. */
+    juce::String loadPedalCapture (const juce::File&);
+    void clearPedalCapture();
+    /** Nombre del archivo de la captura de pedal, o cadena vacía si no hay ninguna. */
+    juce::String getPedalCaptureName() const;
+
     /** Aviso para mostrar junto al nombre (por ejemplo, frecuencia de muestreo distinta), o cadena vacía. */
     juce::String getNeuralModelNote() const;
 
     //==========================================================================
     // Pedalera: qué pedales están colocados. Un pedal que no está en la pedalera no se muestra
     // y está apagado. El orden de la señal es fijo; esto solo decide cuáles se ven.
-    // Identificadores: gate, wah, comp, oct, phaser, od, dist, fuzz, bpre (previo de bajo), eq, flanger, chorus, trem, delay, reverb, looper.
+    // Identificadores: gate, wah, comp, oct, phaser, od, dist, fuzz, bpre (previo de bajo), cap (captura), eq, flanger, chorus, trem, delay, reverb, looper.
     // El looper se coloca y se quita como los demás, pero siempre suena al final de la cadena.
     // El parámetro de encendido de cada uno es el identificador seguido de "On".
 
@@ -177,7 +183,7 @@ private:
     std::atomic<float> midiWah { 0.0f };
     std::atomic<bool> midiWahPending { false };
     std::atomic<int> midiProgram { -1 };
-    juce::File irFile, namFile;
+    juce::File irFile, namFile, pedalNamFile;
     double namSampleRate = 0.0;
 
     struct ParamRefs
@@ -202,7 +208,7 @@ private:
     } params {};
 
     std::atomic<float>* eqBandParams[fx::Equalizer::numBands] {};
-    std::atomic<float> *ampEngineParam = nullptr, *delayModelParam = nullptr, *blendParams[4] {}, *bpreParams[9] {}, *reverbModelParam = nullptr, *looperOnParam = nullptr, *looperLevelParam = nullptr;
+    std::atomic<float> *ampEngineParam = nullptr, *delayModelParam = nullptr, *capParams[3] {}, *blendParams[4] {}, *bpreParams[9] {}, *reverbModelParam = nullptr, *looperOnParam = nullptr, *looperLevelParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EffectSuiteProcessor)
 };

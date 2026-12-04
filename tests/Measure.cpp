@@ -931,6 +931,116 @@ void testCleanBlend()
 }
 
 //==============================================================================
+void testCapturePedal()
+{
+    std::printf ("\n17. Pedal de captura antes del ampli\n");
+    const double fs = 48000.0;
+    const std::string path = std::string (EFFECTSUITE_TEST_DATA) + "/wavenet_a1_standard.nam";
+    const int order = 15, n = 1 << order, bin = (int) std::lround (220.0 * n / fs);
+
+    // Suena igual con cualquier calidad: dentro del sobremuestreo convierte a la frecuencia de la captura y de vuelta
+    {
+        double fund[4] {}, third[4] {};
+        bool loaded = true;
+        for (int q = -1; q <= 2; ++q)
+        {
+            fx::GuitarChain chain;
+            chain.prepare (fs, 64);
+            loaded = loaded && chain.loadPedalCapture (path).ok;
+            auto p = cleanParams();
+            p.capOn = true; p.quality = q;
+            auto x = sine (bin * fs / n, fs, 0.1, (size_t) (3 * n));
+            runChain (chain, x, p);
+            const auto spec = powerSpectrum (x.data() + 2 * n, order);
+            fund[q + 1] = 10.0 * std::log10 (spec[(size_t) bin]);
+            third[q + 1] = 10.0 * std::log10 (spec[(size_t) (3 * bin)]);
+        }
+        std::printf ("   fundamental / 3.er armónico: 1x %.1f / %.1f, 2x %.1f / %.1f, 4x %.1f / %.1f, 8x %.1f / %.1f dB\n",
+                     fund[0], third[0], fund[1], third[1], fund[2], third[2], fund[3], third[3]);
+        bool same = loaded;
+        for (int i = 1; i < 4; ++i) same = same && std::abs (fund[i] - fund[0]) < 0.5 && std::abs (third[i] - third[0]) < 1.5;
+        check (same, "el pedal de captura suena igual en las cuatro calidades");
+    }
+
+    // Level y la propia ganancia de la captura: +6 dB de Level son +6 dB a la salida
+    {
+        auto level = [&] (float levelDb)
+        {
+            fx::GuitarChain chain;
+            chain.prepare (fs, 64);
+            chain.loadPedalCapture (path);
+            auto p = cleanParams();
+            p.capOn = true; p.capLevelDb = levelDb;
+            auto x = sine (bin * fs / n, fs, 0.1, (size_t) (2 * n));
+            runChain (chain, x, p);
+            return 10.0 * std::log10 (powerSpectrum (x.data() + n, order)[(size_t) bin]);
+        };
+        const double diff = level (6.0f) - level (0.0f);
+        std::printf ("   Level +6 dB: la salida sube %.2f dB\n", diff);
+        check (std::abs (diff - 6.0) < 0.1, "el control Level del pedal de captura actúa como se espera");
+    }
+
+    // Coste: apagado no gasta nada; encendido con otra captura en el ampli, en tiempo real
+    {
+        auto cpu = [&] (bool pedalOn, bool ampCapture)
+        {
+            fx::GuitarChain chain;
+            chain.prepare (fs, 64);
+            chain.loadPedalCapture (path);
+            if (ampCapture) chain.loadNeuralModel (path);
+            auto p = cleanParams();
+            p.capOn = pedalOn; p.ampOn = ampCapture; p.cabOn = true;
+            auto x = sine (196.0, fs, 0.2, (size_t) (fs * 5.0));
+            const auto t0 = std::chrono::steady_clock::now();
+            runChain (chain, x, p);
+            return 100.0 * std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 5.0;
+        };
+        fx::GuitarChain empty;
+        empty.prepare (fs, 64);
+        auto p = cleanParams();
+        p.cabOn = true;
+        auto x = sine (196.0, fs, 0.2, (size_t) (fs * 5.0));
+        const auto t0 = std::chrono::steady_clock::now();
+        runChain (empty, x, p);
+        const double base = 100.0 * std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 5.0;
+        const double off = cpu (false, false), on = cpu (true, false), both = cpu (true, true);
+        std::printf ("   CPU de un núcleo: sin pedal %.1f %%, pedal cargado pero apagado %.1f %%, encendido %.1f %%, más captura de ampli %.1f %%\n",
+                     base, off, on, both);
+        check (off < base + 1.0, "el pedal de captura apagado no gasta CPU");
+        check (both < 70.0, "pedal de captura y captura de ampli a la vez corren en tiempo real en esta máquina");
+    }
+
+    // Apagado y vuelto a encender en silencio: no suelta la nota anterior
+    {
+        fx::GuitarChain chain;
+        chain.prepare (fs, 64);
+        chain.loadPedalCapture (path);
+        auto p = cleanParams();
+        p.capOn = true;
+        auto loud = sine (220.0, fs, 0.3, 48000);
+        runChain (chain, loud, p);
+        p.capOn = false;
+        std::vector<float> off (48000, 0.0f);
+        runChain (chain, off, p);
+        p.capOn = true;
+        std::vector<float> back (48000, 0.0f);
+        runChain (chain, back, p);
+        double residue = 0.0;
+        for (float v : back) residue = std::max (residue, (double) std::abs (v));
+
+        fx::GuitarChain idle;
+        idle.prepare (fs, 64);
+        idle.loadPedalCapture (path);
+        std::vector<float> quiet (48000, 0.0f);
+        runChain (idle, quiet, p);
+        double floor = 0.0;
+        for (size_t i = 24000; i < quiet.size(); ++i) floor = std::max (floor, (double) std::abs (quiet[i]));
+        std::printf ("   reencendido en silencio: residuo %.1f dBFS (ruido de reposo de la captura %.1f dBFS)\n", dB (residue), dB (floor));
+        check (residue < 1.5 * floor + 1e-4, "al reencender el pedal de captura no suena la nota anterior");
+    }
+}
+
+//==============================================================================
 /** Nivel en dB de un tono (bin exacto) a la salida de la cadena. */
 double toneLevel (const fx::ChainParams& p, int bin, double amp = 0.1)
 {
@@ -1505,6 +1615,7 @@ int main (int argc, char** argv)
     testSecondBatch();
     testBassPreamp();
     testCleanBlend();
+    testCapturePedal();
 
     if (argc == 3 && juce::String (argv[1]) == "--render")
         renderDemos (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[2])));
